@@ -1,5 +1,7 @@
 # GengKhatam
 
+**Live App:** [https://waaz0505.github.io/GengKhatam/](https://waaz0505.github.io/GengKhatam/)
+
 Aplikasi web PWA (**Android & iPhone friendly**) untuk **penjejak Khatam individu** dan **Tadarus 30 Juzuk berkumpulan** sepanjang Ramadhan.
 
 Dibina sebagai aplikasi **produksi langsung** (*tiada mod percubaan / data palsu*) dengan **React 19 + TypeScript + Vite + Tailwind CSS + Supabase**, antaramuka **iOS Liquid Glass**, **Mod Cerah & Gelap**, serta **dwibahasa rasmi Bahasa Melayu & English**.
