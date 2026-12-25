@@ -4,6 +4,7 @@ import { JUZUK_LIST } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { MemberInfo, RoomInfo, TadarusAction, TadarusJuzuk } from '../types';
 import { RubElHizbIcon } from './IslamicIcons';
+import ModalPortal from './ModalPortal';
 
 type FilterMode = 'all' | 'available' | 'in_progress' | 'completed';
 
@@ -203,12 +204,16 @@ export default function TadarusTab({
 
       {/* Bottom-Sheet Action Dialog */}
       {selected && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tadarus-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setSelected(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tadarus-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelected(null);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-5">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -301,16 +306,21 @@ export default function TadarusTab({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Confirm New Round Dialog */}
       {confirmRound && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="round-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setConfirmRound(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="round-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmRound(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
             <h3 id="round-dialog-title" className="font-serif-display text-[22px] font-semibold">
               {tt.confirmRoundTitle(room.tadarus_round + 1)}
@@ -337,6 +347,7 @@ export default function TadarusTab({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -98,7 +98,7 @@ export function isSupabaseConfigured(): boolean {
 export function getSupabaseClient(): SupabaseClient {
   const active = getActiveSupabaseConfig();
   if (!active) {
-    throw new Error('Supabase belum disambungkan. Sila masukkan URL & Anon Key atau guna Mod Demo.');
+    throw new Error('Supabase belum disambungkan. Sila masukkan Project URL dan Anon Key.');
   }
   const cacheSignature = `${active.url}|${active.anonKey}`;
   if (cachedClient && cachedKey === cacheSignature) {

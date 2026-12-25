@@ -151,6 +151,9 @@
   background-color: var(--bg-surface);
   border: 1px solid var(--border-strong);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .liquid-glass-dock {
@@ -287,4 +290,8 @@
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mushaf-sheet.safe-bottom {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }

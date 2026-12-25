@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gengkhatam-v6';
+const CACHE_NAME = 'gengkhatam-v7';
 const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

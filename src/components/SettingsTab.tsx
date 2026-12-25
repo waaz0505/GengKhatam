@@ -25,6 +25,7 @@ import {
 import { TRANSLATIONS, type Lang, type ThemeMode } from '../i18n/translations';
 import { isEnvSupabaseConfigured } from '../lib/supabaseClient';
 import type { MemberInfo, ReadingSpeed, RoomInfo } from '../types';
+import ModalPortal from './ModalPortal';
 
 interface SettingsTabProps {
   lang: Lang;
@@ -81,7 +82,7 @@ export default function SettingsTab({
 
   const [roomName, setRoomName] = useState(room.room_name);
   const [startDate, setStartDate] = useState(room.start_date);
-  const [ramadhanDays, setRamadhanDays] = useState(room.ramadhan_days);
+  const [ramadhanDaysInput, setRamadhanDaysInput] = useState(String(room.ramadhan_days));
 
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [morningTime, setMorningTime] = useState('06:15');
@@ -98,7 +99,7 @@ export default function SettingsTab({
   useEffect(() => {
     setRoomName(room.room_name);
     setStartDate(room.start_date);
-    setRamadhanDays(room.ramadhan_days);
+    setRamadhanDaysInput(String(room.ramadhan_days));
   }, [room.room_name, room.start_date, room.ramadhan_days]);
 
   const formattedCode = formatRoomCodeDisplay(room.room_code);
@@ -115,7 +116,11 @@ export default function SettingsTab({
 
   async function handleRoomSave(e: React.FormEvent) {
     e.preventDefault();
-    await onUpdateRoom({ roomName, ramadhanDays, startDate });
+    const parsed = Number(ramadhanDaysInput);
+    const clampedDays =
+      Number.isFinite(parsed) && parsed >= 1 ? Math.min(60, Math.round(parsed)) : room.ramadhan_days;
+    setRamadhanDaysInput(String(clampedDays));
+    await onUpdateRoom({ roomName, ramadhanDays: clampedDays, startDate });
   }
 
   function handleExportCalendar() {
@@ -384,12 +389,17 @@ export default function SettingsTab({
 
             <form onSubmit={handleRoomSave} className="space-y-3">
               <div>
-                <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
+                <label
+                  htmlFor="settings-room-name"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1"
+                >
                   {ts.roomNameLabel}
                 </label>
                 <input
+                  id="settings-room-name"
                   type="text"
                   required
+                  autoComplete="off"
                   minLength={2}
                   maxLength={40}
                   value={roomName}
@@ -399,10 +409,14 @@ export default function SettingsTab({
               </div>
               <div className="grid grid-cols-5 gap-3">
                 <div className="col-span-3 min-w-0">
-                  <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
+                  <label
+                    htmlFor="settings-start-date"
+                    className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1"
+                  >
                     {ts.startDateLabel}
                   </label>
                   <input
+                    id="settings-start-date"
                     type="date"
                     required
                     value={startDate}
@@ -411,18 +425,28 @@ export default function SettingsTab({
                   />
                 </div>
                 <div className="col-span-2 min-w-0">
-                  <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
+                  <label
+                    htmlFor="settings-days"
+                    className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1"
+                  >
                     {ts.daysLabel}
                   </label>
                   <input
-                    type="number"
+                    id="settings-days"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     required
-                    min={1}
-                    max={60}
-                    value={ramadhanDays}
+                    value={ramadhanDaysInput}
                     onChange={(e) =>
-                      setRamadhanDays(Math.max(1, Math.min(60, Number(e.target.value) || 30)))
+                      setRamadhanDaysInput(e.target.value.replace(/\D/g, '').slice(0, 2))
                     }
+                    onBlur={() => {
+                      const n = Number(ramadhanDaysInput);
+                      setRamadhanDaysInput(
+                        String(Number.isFinite(n) && n >= 1 ? Math.min(60, Math.round(n)) : room.ramadhan_days)
+                      );
+                    }}
                     className="w-full min-w-0 h-[46px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] tabular-nums"
                   />
                 </div>
@@ -550,247 +574,290 @@ export default function SettingsTab({
 
       {/* SHEET: Calendar Reminders (.ics) */}
       {calendarOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="calendar-sheet-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
-          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 id="calendar-sheet-title" className="font-serif-display text-[22px] font-semibold">
-                {ts.calendarSheetTitle}
-              </h3>
+        <ModalPortal onClose={() => setCalendarOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-sheet-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCalendarOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
+            <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 id="calendar-sheet-title" className="font-serif-display text-[22px] font-semibold">
+                  {ts.calendarSheetTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(false)}
+                  aria-label={closeAria}
+                  className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                {ts.calendarDesc}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="settings-morning-time"
+                    className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    {ts.morningLabel}
+                  </label>
+                  <input
+                    id="settings-morning-time"
+                    type="time"
+                    value={morningTime}
+                    onChange={(e) => setMorningTime(e.target.value)}
+                    className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="settings-night-time"
+                    className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1"
+                  >
+                    {ts.nightLabel}
+                  </label>
+                  <input
+                    id="settings-night-time"
+                    type="time"
+                    value={nightTime}
+                    onChange={(e) => setNightTime(e.target.value)}
+                    className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
+                  />
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setCalendarOpen(false)}
-                aria-label={closeAria}
-                className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
+                onClick={handleExportCalendar}
+                className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold flex items-center justify-center gap-2"
               >
-                <X className="w-5 h-5" />
+                <CalendarPlus className="w-4 h-4" />
+                {ts.downloadIcsBtn}
               </button>
             </div>
-            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              {ts.calendarDesc}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <label className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1">
-                  {ts.morningLabel}
-                </label>
-                <input
-                  type="time"
-                  value={morningTime}
-                  onChange={(e) => setMorningTime(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
-                />
-              </div>
-              <div className="min-w-0">
-                <label className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1">
-                  {ts.nightLabel}
-                </label>
-                <input
-                  type="time"
-                  value={nightTime}
-                  onChange={(e) => setNightTime(e.target.value)}
-                  className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleExportCalendar}
-              className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold flex items-center justify-center gap-2"
-            >
-              <CalendarPlus className="w-4 h-4" />
-              {ts.downloadIcsBtn}
-            </button>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* SHEET: Admin Temp PIN Result */}
       {tempPinInfo && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="temp-pin-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
-          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4 text-center">
-            <h3 id="temp-pin-title" className="font-serif-display text-[22px] font-semibold">
-              {ts.tempPinTitle(tempPinInfo.name)}
-            </h3>
-            <div className="rounded-2xl bg-[var(--gold-soft)] border border-[var(--gold-border)] py-5">
-              <p className="font-serif-display text-[48px] leading-none font-semibold tracking-[0.25em] text-[var(--gold)] tabular-nums">
-                {tempPinInfo.pin}
+        <ModalPortal onClose={() => setTempPinInfo(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="temp-pin-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setTempPinInfo(null);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
+            <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4 text-center">
+              <h3 id="temp-pin-title" className="font-serif-display text-[22px] font-semibold">
+                {ts.tempPinTitle(tempPinInfo.name)}
+              </h3>
+              <div className="rounded-2xl bg-[var(--gold-soft)] border border-[var(--gold-border)] py-5">
+                <p className="font-serif-display text-[48px] leading-none font-semibold tracking-[0.25em] text-[var(--gold)] tabular-nums">
+                  {tempPinInfo.pin}
+                </p>
+              </div>
+              <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                {ts.tempPinBody}
               </p>
-            </div>
-            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              {ts.tempPinBody}
-            </p>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={handleCopyTempPin}
-                className="flex-1 min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold flex items-center justify-center gap-1.5"
-              >
-                <Copy className="w-4 h-4" />
-                {ts.tempPinCopyBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTempPinInfo(null)}
-                className="min-h-[48px] px-5 rounded-xl border border-[var(--border)] text-[14px] font-semibold"
-              >
-                {ts.doneBtn}
-              </button>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCopyTempPin}
+                  className="flex-1 min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Copy className="w-4 h-4" />
+                  {ts.tempPinCopyBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTempPinInfo(null)}
+                  className="min-h-[48px] px-5 rounded-xl border border-[var(--border)] text-[14px] font-semibold"
+                >
+                  {ts.doneBtn}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* SHEET: Change My PIN */}
       {changePinOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="change-pin-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
-          <form
-            onSubmit={handleChangePinSubmit}
-            className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4"
+        <ModalPortal onClose={() => setChangePinOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-pin-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setChangePinOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
           >
-            <div className="flex items-center justify-between">
-              <h3 id="change-pin-title" className="font-serif-display text-[22px] font-semibold">
-                {ts.changePinSheetTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setChangePinOpen(false)}
-                aria-label={closeAria}
-                className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
-                {ts.oldPinLabel}
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                required
-                maxLength={6}
-                pattern="[0-9]{4,6}"
-                value={oldPin}
-                onChange={(e) => setOldPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-center tracking-widest"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
-                {ts.newPinLabel}
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                required
-                maxLength={6}
-                pattern="[0-9]{4,6}"
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-center tracking-widest"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold"
+            <form
+              onSubmit={handleChangePinSubmit}
+              className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4"
             >
-              {ts.changePinSubmit}
-            </button>
-          </form>
-        </div>
+              <div className="flex items-center justify-between">
+                <h3 id="change-pin-title" className="font-serif-display text-[22px] font-semibold">
+                  {ts.changePinSheetTitle}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setChangePinOpen(false)}
+                  aria-label={closeAria}
+                  className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div>
+                <label
+                  htmlFor="settings-old-pin"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1"
+                >
+                  {ts.oldPinLabel}
+                </label>
+                <input
+                  id="settings-old-pin"
+                  type="password"
+                  autoComplete="current-password"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  pattern="[0-9]{4,6}"
+                  value={oldPin}
+                  onChange={(e) => setOldPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-center tracking-widest"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="settings-new-pin"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1"
+                >
+                  {ts.newPinLabel}
+                </label>
+                <input
+                  id="settings-new-pin"
+                  type="password"
+                  autoComplete="new-password"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  pattern="[0-9]{4,6}"
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-center tracking-widest"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold"
+              >
+                {ts.changePinSubmit}
+              </button>
+            </form>
+          </div>
+        </ModalPortal>
       )}
 
       {/* Confirm Remove Member */}
       {targetToRemove && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
-          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
-            <h3 className="font-serif-display text-[22px] font-semibold">
-              {ts.confirmRemoveTitle(targetToRemove.display_name)}
-            </h3>
-            <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
-              {ts.confirmRemoveBody}
-            </p>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmRemoveId(null)}
-                className="flex-1 min-h-[48px] rounded-xl border border-[var(--border)] font-semibold text-[14px]"
-              >
-                {cancelBtn}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  const id = targetToRemove.id;
-                  setConfirmRemoveId(null);
-                  await onRemoveMember(id);
-                }}
-                className="flex-1 min-h-[48px] rounded-xl bg-[var(--danger)] text-white font-semibold text-[14px]"
-              >
-                {ts.confirmRemoveBtn}
-              </button>
+        <ModalPortal onClose={() => setConfirmRemoveId(null)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmRemoveId(null);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
+            <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
+              <h3 className="font-serif-display text-[22px] font-semibold">
+                {ts.confirmRemoveTitle(targetToRemove.display_name)}
+              </h3>
+              <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
+                {ts.confirmRemoveBody}
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemoveId(null)}
+                  className="flex-1 min-h-[48px] rounded-xl border border-[var(--border)] font-semibold text-[14px]"
+                >
+                  {cancelBtn}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const id = targetToRemove.id;
+                    setConfirmRemoveId(null);
+                    await onRemoveMember(id);
+                  }}
+                  className="flex-1 min-h-[48px] rounded-xl bg-[var(--danger)] text-white font-semibold text-[14px]"
+                >
+                  {ts.confirmRemoveBtn}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Confirm Logout All Devices */}
       {confirmLogoutAll && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
-          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
-            <h3 className="font-serif-display text-[22px] font-semibold">
-              {ts.confirmLogoutAllTitle}
-            </h3>
-            <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
-              {ts.confirmLogoutAllBody}
-            </p>
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmLogoutAll(false)}
-                className="flex-1 min-h-[48px] rounded-xl border border-[var(--border)] font-semibold text-[14px]"
-              >
-                {cancelBtn}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  setConfirmLogoutAll(false);
-                  await onLogoutAll();
-                }}
-                className="flex-1 min-h-[48px] rounded-xl bg-[var(--danger)] text-white font-semibold text-[14px]"
-              >
-                {ts.confirmLogoutAllBtn}
-              </button>
+        <ModalPortal onClose={() => setConfirmLogoutAll(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmLogoutAll(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
+            <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
+              <h3 className="font-serif-display text-[22px] font-semibold">
+                {ts.confirmLogoutAllTitle}
+              </h3>
+              <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
+                {ts.confirmLogoutAllBody}
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogoutAll(false)}
+                  className="flex-1 min-h-[48px] rounded-xl border border-[var(--border)] font-semibold text-[14px]"
+                >
+                  {cancelBtn}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setConfirmLogoutAll(false);
+                    await onLogoutAll();
+                  }}
+                  className="flex-1 min-h-[48px] rounded-xl bg-[var(--danger)] text-white font-semibold text-[14px]"
+                >
+                  {ts.confirmLogoutAllBtn}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

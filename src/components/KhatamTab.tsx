@@ -41,6 +41,7 @@ import type {
   SolatKey,
 } from '../types';
 import { MihrabArchPattern } from './IslamicIcons';
+import ModalPortal from './ModalPortal';
 
 interface KhatamTabProps {
   lang: Lang;
@@ -187,7 +188,11 @@ export default function KhatamTab({
 
   async function handlePickerPageSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const num = clampPage(Number(pickerPage));
+    const trimmed = pickerPage.trim();
+    if (trimmed === '') return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    const num = clampPage(parsed);
     setPickerOpen(false);
     await savePatch({ currentPage: num });
   }
@@ -557,12 +562,16 @@ export default function KhatamTab({
 
       {/* SHEET 1: Reading Plan & Catch-Up */}
       {planOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="plan-sheet-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setPlanOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-sheet-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPlanOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="plan-sheet-title" className="font-serif-display text-[22px] font-semibold">
@@ -637,16 +646,21 @@ export default function KhatamTab({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SHEET 2: Page / Surah Picker (+ Undo -1) */}
       {pickerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="picker-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setPickerOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="picker-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPickerOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-5">
             <div className="flex items-center justify-between">
               <h3 id="picker-dialog-title" className="font-serif-display text-[22px] font-semibold">
@@ -669,6 +683,7 @@ export default function KhatamTab({
               <div className="flex gap-2.5">
                 <input
                   type="number"
+                  required
                   inputMode="numeric"
                   min={0}
                   max={TOTAL_MUSHAF_PAGES}
@@ -684,7 +699,7 @@ export default function KhatamTab({
                 </button>
               </div>
               <p className="text-[13px] text-[var(--text-muted)]">
-                {clampPage(Number(pickerPage)) === 0
+                {pickerPage.trim() === '' || clampPage(Number(pickerPage)) === 0
                   ? tk.notStarted
                   : tk.pickerPreview(
                       getJuzukFromPage(Number(pickerPage)),
@@ -737,16 +752,21 @@ export default function KhatamTab({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SHEET 3: 30-Day Istiqamah Consistency Map */}
       {istiqamahOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="istiqamah-sheet-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setIstiqamahOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="istiqamah-sheet-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIstiqamahOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -818,16 +838,21 @@ export default function KhatamTab({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* SHEET 4: Bookmark Edit */}
       {bookmarkOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="bookmark-sheet-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setBookmarkOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bookmark-sheet-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setBookmarkOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          >
           <form
             onSubmit={handleBookmarkSubmit}
             className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4"
@@ -863,16 +888,21 @@ export default function KhatamTab({
             </button>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {/* SHEET 5: Shareable Milestone Card PNG */}
       {shareOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="milestone-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
-        >
+        <ModalPortal onClose={() => setShareOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="milestone-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShareOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+          >
           <div className="w-full max-w-[400px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-5 safe-bottom space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="milestone-dialog-title" className="font-serif-display text-[21px] font-semibold">
@@ -889,7 +919,7 @@ export default function KhatamTab({
             </div>
 
             <div className="rounded-2xl overflow-hidden border border-[#DFB868]/35 bg-[#09261D]">
-              <canvas ref={canvasRef} className="w-full h-auto block" />
+              <canvas ref={canvasRef} className="w-full max-h-[54dvh] object-contain block mx-auto" />
             </div>
 
             <button
@@ -903,6 +933,7 @@ export default function KhatamTab({
             </button>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

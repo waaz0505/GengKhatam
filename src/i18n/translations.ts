@@ -114,6 +114,9 @@ export const TRANSLATIONS = {
   ms: {
     brandSubtitle: 'Penjejak Khatam & Tadarus Al-Quran',
     loading: 'Sedang memuatkan GengKhatam...',
+    loadErrorTitle: 'Tidak Dapat Menyambung',
+    retryBtn: 'Cuba Semula',
+    signOutBtn: 'Log Keluar',
     nav: {
       khatam: 'Bacaan',
       geng: 'Kumpulan',
@@ -397,6 +400,9 @@ export const TRANSLATIONS = {
   en: {
     brandSubtitle: 'Quran Khatam & Tadarus Companion',
     loading: 'Loading GengKhatam...',
+    loadErrorTitle: 'Unable to Connect',
+    retryBtn: 'Try Again',
+    signOutBtn: 'Sign Out',
     nav: {
       khatam: 'Reading',
       geng: 'Circle',

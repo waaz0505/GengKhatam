@@ -6,6 +6,7 @@ import {
   getActiveSupabaseConfig,
   saveCustomSupabaseConfig,
 } from '../lib/supabaseClient';
+import ModalPortal from './ModalPortal';
 
 interface SupabaseSetupModalProps {
   lang: Lang;
@@ -50,12 +51,16 @@ export default function SupabaseSetupModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="supabase-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
-    >
+    <ModalPortal onClose={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="supabase-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
+      >
       <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
@@ -92,12 +97,17 @@ export default function SupabaseSetupModal({
 
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+            <label
+              htmlFor="supabase-url"
+              className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+            >
               {t.urlLabel}
             </label>
             <input
+              id="supabase-url"
               type="url"
               required
+              autoComplete="off"
               placeholder="https://xxxxx.supabase.co"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -106,12 +116,17 @@ export default function SupabaseSetupModal({
           </div>
 
           <div>
-            <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+            <label
+              htmlFor="supabase-anon-key"
+              className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+            >
               {t.keyLabel}
             </label>
             <textarea
+              id="supabase-anon-key"
               required
               rows={3}
+              autoComplete="off"
               placeholder="eyJhbGciOiJIUzI1NiIs..."
               value={anonKey}
               onChange={(e) => setAnonKey(e.target.value)}
@@ -146,5 +161,6 @@ export default function SupabaseSetupModal({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

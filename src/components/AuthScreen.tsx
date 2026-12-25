@@ -50,7 +50,7 @@ export default function AuthScreen({
   );
   const [createCode, setCreateCode] = useState(() => generateMeetRoomCode());
   const [roomName, setRoomName] = useState('');
-  const [ramadhanDays, setRamadhanDays] = useState(30);
+  const [ramadhanDaysInput, setRamadhanDaysInput] = useState('30');
   const [startDate, setStartDate] = useState(() => getTodayDateKey());
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
@@ -77,10 +77,14 @@ export default function AuthScreen({
     setBusy(true);
     try {
       if (tab === 'create') {
+        const parsedDays = Number(ramadhanDaysInput);
+        const clampedDays =
+          Number.isFinite(parsedDays) && parsedDays >= 1 ? Math.min(60, Math.round(parsedDays)) : 30;
+        setRamadhanDaysInput(String(clampedDays));
         const res = await createRoom({
           roomName: roomName.trim(),
           roomCode: cleanCode,
-          ramadhanDays,
+          ramadhanDays: clampedDays,
           startDate,
           creatorName: displayName.trim(),
           creatorPin: pin.trim(),
@@ -238,12 +242,17 @@ export default function AuthScreen({
 
               {/* Google Meet-style Room Code */}
               <div>
-                <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                <label
+                  htmlFor="auth-enter-code"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+                >
                   {ta.roomCodeLabel}
                 </label>
                 <input
+                  id="auth-enter-code"
                   type="text"
                   required
+                  autoComplete="off"
                   autoCapitalize="characters"
                   placeholder={ta.roomCodePlaceholder}
                   maxLength={18}
@@ -259,12 +268,17 @@ export default function AuthScreen({
           ) : (
             <>
               <div>
-                <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                <label
+                  htmlFor="auth-room-name"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+                >
                   {ta.roomNameLabel}
                 </label>
                 <input
+                  id="auth-room-name"
                   type="text"
                   required
+                  autoComplete="off"
                   minLength={2}
                   maxLength={40}
                   placeholder={ta.roomNamePlaceholder}
@@ -275,13 +289,18 @@ export default function AuthScreen({
               </div>
 
               <div>
-                <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                <label
+                  htmlFor="auth-create-code"
+                  className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+                >
                   {ta.roomCodeLabel}
                 </label>
                 <div className="flex gap-2">
                   <input
+                    id="auth-create-code"
                     type="text"
                     required
+                    autoComplete="off"
                     autoCapitalize="characters"
                     maxLength={18}
                     value={createCode}
@@ -301,10 +320,14 @@ export default function AuthScreen({
 
               <div className="grid grid-cols-5 gap-3">
                 <div className="col-span-3 min-w-0">
-                  <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label
+                    htmlFor="auth-start-date"
+                    className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+                  >
                     {ta.startDateLabel}
                   </label>
                   <input
+                    id="auth-start-date"
                     type="date"
                     required
                     value={startDate}
@@ -313,18 +336,28 @@ export default function AuthScreen({
                   />
                 </div>
                 <div className="col-span-2 min-w-0">
-                  <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                  <label
+                    htmlFor="auth-days"
+                    className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+                  >
                     {ta.daysLabel}
                   </label>
                   <input
-                    type="number"
+                    id="auth-days"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     required
-                    min={1}
-                    max={60}
-                    value={ramadhanDays}
+                    value={ramadhanDaysInput}
                     onChange={(e) =>
-                      setRamadhanDays(Math.max(1, Math.min(60, Number(e.target.value) || 30)))
+                      setRamadhanDaysInput(e.target.value.replace(/\D/g, '').slice(0, 2))
                     }
+                    onBlur={() => {
+                      const n = Number(ramadhanDaysInput);
+                      setRamadhanDaysInput(
+                        String(Number.isFinite(n) && n >= 1 ? Math.min(60, Math.round(n)) : 30)
+                      );
+                    }}
                     className="w-full min-w-0 h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)] tabular-nums"
                   />
                 </div>
@@ -335,11 +368,16 @@ export default function AuthScreen({
           {/* Display Name & PIN */}
           <div className="grid grid-cols-5 gap-3">
             <div className="col-span-3">
-              <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label
+                htmlFor="auth-display-name"
+                className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+              >
                 {ta.displayNameLabel}
               </label>
               <input
+                id="auth-display-name"
                 type="text"
+                autoComplete="username"
                 required
                 minLength={2}
                 maxLength={24}
@@ -350,11 +388,18 @@ export default function AuthScreen({
               />
             </div>
             <div className="col-span-2">
-              <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
+              <label
+                htmlFor="auth-pin"
+                className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5"
+              >
                 PIN
               </label>
               <input
+                id="auth-pin"
                 type="password"
+                autoComplete={
+                  tab === 'create' || entryKind === 'new' ? 'new-password' : 'current-password'
+                }
                 inputMode="numeric"
                 pattern="[0-9]{4,6}"
                 required

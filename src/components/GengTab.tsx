@@ -11,6 +11,7 @@ import {
   isInactiveOver24h,
 } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
+import { detectRuntimeEnvironment } from '../lib/externalLink';
 import type { MemberInfo, RoomInfo, TadarusJuzuk } from '../types';
 import { MosqueDomeIcon } from './IslamicIcons';
 
@@ -78,11 +79,12 @@ export default function GengTab({
   const summaryText = generateWhatsAppSummary(room, members, tadarus, new Date(), lang);
 
   function handleOpenWhatsApp() {
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(summaryText)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
+    if (detectRuntimeEnvironment().isStandalone) {
+      window.location.href = waUrl;
+      return;
+    }
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
   }
 
   async function handleCopyInvite() {
@@ -256,17 +258,26 @@ export default function GengTab({
                     <Clock className="w-3.5 h-3.5" />
                     {formatRelativeTime(member.last_updated_at, lang)}
                   </span>
-                  {inactive && !isMe && (
-                    <a
-                      href={buildNudgeUrl(member.display_name, member.current_page)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[11px]"
-                    >
-                      <MessageCircle className="w-3 h-3 text-[var(--gold)]" />
-                      {tg.remindBtn}
-                    </a>
-                  )}
+                  {inactive && !isMe && (() => {
+                    const nudgeUrl = buildNudgeUrl(member.display_name, member.current_page);
+                    return (
+                      <a
+                        href={nudgeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (detectRuntimeEnvironment().isStandalone) {
+                            e.preventDefault();
+                            window.location.href = nudgeUrl;
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[11px]"
+                      >
+                        <MessageCircle className="w-3 h-3 text-[var(--gold)]" />
+                        {tg.remindBtn}
+                      </a>
+                    );
+                  })()}
                 </div>
 
                 {member.bookmark_note && (

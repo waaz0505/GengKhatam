@@ -71,6 +71,7 @@ export default function App() {
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('khatam');
   const [loading, setLoading] = useState<boolean>(Boolean(session));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -145,6 +146,7 @@ export default function App() {
   const syncState = useCallback(
     async (activeSession: StoredSession, silent = false) => {
       if (!silent) setSyncing(true);
+      setLoadError(null);
       try {
         const next = await fetchRoomState(activeSession);
         setRoomState(next);
@@ -154,6 +156,8 @@ export default function App() {
           clearStoredSession();
           setSession(null);
           setRoomState(null);
+        } else {
+          setLoadError(message);
         }
         if (!silent) showToast(message);
       } finally {
@@ -194,6 +198,16 @@ export default function App() {
 
   function handleAuthenticated(nextSession: StoredSession) {
     saveStoredSession(nextSession);
+    setLoadError(null);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('room')) {
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // Ignore history API errors
+    }
     setActiveTab('khatam');
     setSession(nextSession);
   }
@@ -392,12 +406,47 @@ export default function App() {
     );
   }
 
-  if (loading || !roomState) {
+  if (loading) {
     return (
       <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden islamic-pattern-bg flex items-center justify-center px-4">
         <div className="mushaf-card rounded-3xl px-8 py-6 text-center">
           <div className="w-9 h-9 mx-auto rounded-full border-2 border-[var(--border)] border-t-[var(--accent)] animate-spin mb-3" />
           <p className="text-[14px] font-medium text-[var(--text-primary)]">{t.loading}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!roomState) {
+    return (
+      <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden islamic-pattern-bg flex items-center justify-center px-4">
+        <div className="w-full max-w-[360px] mushaf-card rounded-3xl p-6 text-center space-y-4">
+          <div className="space-y-1.5">
+            <h1 className="font-serif-display text-[22px] font-semibold text-[var(--text-primary)]">
+              {t.loadErrorTitle}
+            </h1>
+            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+              {loadError ?? t.toasts.errSync}
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void syncState(session, false)}
+              className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold disabled:opacity-50"
+            >
+              {syncing ? t.loading : t.retryBtn}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleLogout()}
+              className="w-full min-h-[46px] rounded-xl border border-[var(--border)] text-[var(--text-secondary)] text-[13px] font-semibold"
+            >
+              {t.signOutBtn}
+            </button>
+          </div>
         </div>
       </div>
     );

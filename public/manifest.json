@@ -1,13 +1,13 @@
 {
-  "name": "GengKhatam — Tracker Khatam & Tadarus",
+  "name": "GengKhatam — Penjejak Khatam & Tadarus Al-Quran",
   "short_name": "GengKhatam",
-  "description": "Tracker khatam al-Quran & tadarus 30 juzuk bersama geng untuk Ramadhan.",
+  "description": "Penjejak khatam al-Quran dan tadarus 30 juzuk bersama keluarga serta rakan.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8faf7",
-  "theme_color": "#065f46",
+  "background_color": "#F6F3EC",
+  "theme_color": "#0F5C52",
   "lang": "ms",
   "icons": [
     {
