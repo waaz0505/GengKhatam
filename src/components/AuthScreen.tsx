@@ -3,10 +3,10 @@ import { BookOpen, Database, Lock, Moon, Sun } from 'lucide-react';
 import { getTodayDateKey } from '../data/quranData';
 import { TRANSLATIONS, type Lang, type ThemeMode } from '../i18n/translations';
 import { createRoom, joinRoom, loginMember } from '../lib/api';
-import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { isEnvSupabaseConfigured, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { StoredSession } from '../types';
 
-type AuthMode = 'join' | 'create' | 'login';
+type AuthMode = 'enter' | 'create';
 
 interface AuthScreenProps {
   lang: Lang;
@@ -28,8 +28,10 @@ export default function AuthScreen({
 }: AuthScreenProps) {
   const t = TRANSLATIONS[lang];
   const ta = t.auth;
+  const envConfigured = isEnvSupabaseConfigured();
   const configured = isSupabaseConfigured();
-  const [mode, setMode] = useState<AuthMode>('join');
+  const [mode, setMode] = useState<AuthMode>('enter');
+  const [isFirstTime, setIsFirstTime] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,6 +43,8 @@ export default function AuthScreen({
   const [roomName, setRoomName] = useState('');
   const [ramadhanDays, setRamadhanDays] = useState(30);
   const [startDate, setStartDate] = useState(() => getTodayDateKey());
+
+  const showRoomSecret = mode === 'create' || isFirstTime;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -78,7 +82,7 @@ export default function AuthScreen({
           sessionToken: res.session_token,
           roomCode: res.room_code,
         });
-      } else if (mode === 'join') {
+      } else if (isFirstTime) {
         if (roomSecret.length < 4) throw new Error(ta.errSecret);
         const res = await joinRoom({
           roomCode: cleanCode,
@@ -169,13 +173,12 @@ export default function AuthScreen({
 
       {/* Frosted Glass Auth Card */}
       <section className="glass-surface rounded-3xl p-5">
-        {/* Segmented Tabs */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-5">
+        {/* Clean 2-Tab Segmented Switcher */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-5">
           {(
             [
-              ['join', ta.tabJoin],
+              ['enter', ta.tabEnter],
               ['create', ta.tabCreate],
-              ['login', ta.tabLogin],
             ] as [AuthMode, string][]
           ).map(([id, label]) => (
             <button
@@ -185,7 +188,7 @@ export default function AuthScreen({
                 setMode(id);
                 setError('');
               }}
-              className={`min-h-[42px] rounded-xl text-[13px] font-semibold transition touch-manipulation ${
+              className={`min-h-[44px] rounded-xl text-[14px] font-semibold transition touch-manipulation ${
                 mode === id
                   ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm border border-[var(--border-hairline)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -231,7 +234,39 @@ export default function AuthScreen({
             />
           </div>
 
-          {mode !== 'login' && (
+          {mode === 'enter' && (
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                  {ta.firstTimeToggle}
+                </p>
+                <p className="text-[12px] text-[var(--text-muted)] leading-snug mt-0.5">
+                  {ta.firstTimeHint}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isFirstTime}
+                aria-label={ta.firstTimeToggle}
+                onClick={() => {
+                  setIsFirstTime((prev) => !prev);
+                  setError('');
+                }}
+                className={`w-[50px] h-[30px] rounded-full p-0.5 transition-colors shrink-0 touch-manipulation ${
+                  isFirstTime ? 'bg-[var(--accent)]' : 'bg-[var(--border-hairline)]'
+                }`}
+              >
+                <span
+                  className={`block w-[26px] h-[26px] rounded-full bg-white shadow-sm transition-transform ${
+                    isFirstTime ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
+          {showRoomSecret && (
             <div>
               <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
                 {ta.roomSecretLabel}
@@ -332,7 +367,7 @@ export default function AuthScreen({
               ? ta.submitting
               : mode === 'create'
                 ? ta.submitCreate
-                : mode === 'join'
+                : isFirstTime
                   ? ta.submitJoin
                   : ta.submitLogin}
           </button>
@@ -344,7 +379,8 @@ export default function AuthScreen({
         </p>
       </section>
 
-      {configured && (
+      {/* Only show Supabase connection button when NOT pre-configured via env secrets */}
+      {configured && !envConfigured && (
         <button
           type="button"
           onClick={onOpenSupabaseSetup}

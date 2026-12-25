@@ -22,7 +22,7 @@ export default function SupabaseSetupModal({
 }: SupabaseSetupModalProps) {
   const t = TRANSLATIONS[lang].supabaseModal;
   const existing = getActiveSupabaseConfig();
-  const [url, setUrl] = useState(existing?.url ?? '');
+  const [url, setUrl] = useState(existing?.source === 'custom' ? existing.url : '');
   const [anonKey, setAnonKey] = useState(existing?.source === 'custom' ? existing.anonKey : '');
   const [error, setError] = useState('');
 

@@ -83,6 +83,14 @@ export function getActiveSupabaseConfig(): { url: string; anonKey: string; sourc
   return null;
 }
 
+export function isEnvSupabaseConfigured(): boolean {
+  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  const envAnon = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+  return Boolean(
+    envUrl && envAnon && isValidSupabaseUrl(envUrl) && !looksLikeServiceRoleKey(envAnon)
+  );
+}
+
 export function isSupabaseConfigured(): boolean {
   return getActiveSupabaseConfig() !== null;
 }

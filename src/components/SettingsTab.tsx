@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { downloadIcsFile, generateRamadhanCalendarIcs } from '../data/quranData';
 import { TRANSLATIONS, type Lang, type ThemeMode } from '../i18n/translations';
+import { isEnvSupabaseConfigured } from '../lib/supabaseClient';
 import type { MemberInfo, ReadingSpeed, RoomInfo } from '../types';
 
 interface SettingsTabProps {
@@ -505,14 +506,16 @@ export default function SettingsTab({
           </div>
 
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onOpenSupabaseSetup}
-              className="w-full min-h-[46px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold flex items-center justify-center gap-2 touch-manipulation"
-            >
-              <Database className="w-4 h-4 text-[var(--accent)]" />
-              {ts.manageSupabaseBtn}
-            </button>
+            {!isEnvSupabaseConfigured() && (
+              <button
+                type="button"
+                onClick={onOpenSupabaseSetup}
+                className="w-full min-h-[46px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[13px] font-semibold flex items-center justify-center gap-2 touch-manipulation"
+              >
+                <Database className="w-4 h-4 text-[var(--accent)]" />
+                {ts.manageSupabaseBtn}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
