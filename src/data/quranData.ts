@@ -6,6 +6,7 @@ import type {
   ReadingSpeed,
   RoomInfo,
   SolatChecklistMap,
+  SolatKey,
   TadarusJuzuk,
 } from '../types';
 
@@ -785,4 +786,47 @@ export function buildRoomInviteUrl(roomCode: string): string {
   url.hash = '';
   url.searchParams.set('room', clean);
   return url.toString();
+}
+
+const VALID_SOLAT_KEYS: SolatKey[] = ['subuh', 'zohor', 'asar', 'maghrib', 'isyak'];
+
+export function pruneSolatChecklist(
+  checklist: SolatChecklistMap | null | undefined,
+  maxDaysToKeep = 75,
+  today: Date = new Date()
+): SolatChecklistMap {
+  if (!checklist || typeof checklist !== 'object') return {};
+
+  const safeMaxDays = Math.max(1, Math.min(80, Math.floor(maxDaysToKeep)));
+  const cutoffDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (safeMaxDays - 1));
+  const cutoffKey = getTodayDateKey(cutoffDate);
+
+  const candidates: Array<{ dateKey: string; dayMap: Partial<Record<SolatKey, boolean>> }> = [];
+
+  for (const [dateKey, rawDay] of Object.entries(checklist)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < cutoffKey) continue;
+    if (!rawDay || typeof rawDay !== 'object') continue;
+
+    const cleanedDay: Partial<Record<SolatKey, boolean>> = {};
+    let hasDone = false;
+    for (const key of VALID_SOLAT_KEYS) {
+      if (rawDay[key] === true) {
+        cleanedDay[key] = true;
+        hasDone = true;
+      }
+    }
+
+    if (hasDone) {
+      candidates.push({ dateKey, dayMap: cleanedDay });
+    }
+  }
+
+  candidates.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+  const kept = candidates.slice(0, safeMaxDays).reverse();
+
+  const result: SolatChecklistMap = {};
+  for (const item of kept) {
+    result[item.dateKey] = item.dayMap;
+  }
+  return result;
 }

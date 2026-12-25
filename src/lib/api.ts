@@ -1,3 +1,4 @@
+import { pruneSolatChecklist } from '../data/quranData';
 import { getSupabaseClient } from './supabaseClient';
 import type {
   AuthResult,
@@ -139,7 +140,7 @@ export async function updateMyProgress(
     p_session_token: session.sessionToken,
     p_current_page: payload.currentPage,
     p_target_khatam: payload.targetKhatam,
-    p_solat_checklist: payload.solatChecklist,
+    p_solat_checklist: pruneSolatChecklist(payload.solatChecklist),
     p_bookmark_note: payload.bookmarkNote,
     p_is_udzur: payload.isUdzur,
     p_udzur_days: payload.udzurDays,

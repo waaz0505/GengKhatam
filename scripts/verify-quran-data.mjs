@@ -465,4 +465,50 @@ const activeScale = phys.computeLiquidScale(1, 20);
 assert.ok(activeScale.scaleX > 1.1, `Expected magnified scaleX > 1.1, got ${activeScale.scaleX}`);
 assert.ok(activeScale.scaleY > 1.15, `Expected magnified scaleY > 1.15, got ${activeScale.scaleY}`);
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS & BILINGUAL CHECKS PASSED!');
+// 13. Solat Checklist Auto-Pruning (Long-Term 8KB Guard)
+const endPruneDate = new Date(2027, 5, 30); // 2027-06-30
+const bloatedChecklist = {
+  '2027-06-29': { subuh: false, zohor: false },
+  '2027-06-28': {},
+};
+for (let i = 0; i < 120; i++) {
+  const d = new Date(2027, 5, 30 - i);
+  const key = q.getTodayDateKey(d);
+  if (key === '2027-06-29' || key === '2027-06-28') continue;
+  bloatedChecklist[key] = {
+    subuh: true,
+    zohor: true,
+    asar: true,
+    maghrib: true,
+    isyak: true,
+  };
+}
+const prunedChecklist = q.pruneSolatChecklist(bloatedChecklist, 75, endPruneDate);
+const prunedKeys = Object.keys(prunedChecklist);
+assert.equal(prunedKeys.length, 73, 'Empty/false days dropped within 75-day window');
+assert.equal(prunedChecklist['2027-06-29'], undefined, 'All-false day must be dropped');
+assert.equal(prunedChecklist['2027-06-28'], undefined, 'Empty day must be dropped');
+assert.equal(prunedChecklist['2027-06-30'].isyak, true, 'Latest day preserved');
+
+const fullChecklist120 = {};
+for (let i = 0; i < 120; i++) {
+  const d = new Date(2027, 5, 30 - i);
+  fullChecklist120[q.getTodayDateKey(d)] = {
+    subuh: true,
+    zohor: true,
+    asar: true,
+    maghrib: true,
+    isyak: true,
+  };
+}
+const prunedFull = q.pruneSolatChecklist(fullChecklist120, 75, endPruneDate);
+assert.equal(Object.keys(prunedFull).length, 75, 'Must keep exactly 75 most recent days');
+assert.ok('2027-06-30' in prunedFull, 'Must preserve today');
+assert.ok(!('2027-04-16' in prunedFull), 'Must drop day 76+');
+const pgSimulatedBytes = JSON.stringify(prunedFull).replace(/:/g, ': ').replace(/,/g, ', ').length;
+assert.ok(
+  pgSimulatedBytes < 8192,
+  `Expected simulated Postgres jsonb::text < 8192 bytes, got ${pgSimulatedBytes}`
+);
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS, CHECKLIST PRUNE & BILINGUAL CHECKS PASSED!');
