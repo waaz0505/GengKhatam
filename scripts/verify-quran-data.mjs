@@ -511,4 +511,124 @@ assert.ok(
   `Expected simulated Postgres jsonb::text < 8192 bytes, got ${pgSimulatedBytes}`
 );
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS, CHECKLIST PRUNE & BILINGUAL CHECKS PASSED!');
+// 14. Offline Queue, Conflict Detection & Optimistic State
+const offSourcePath = path.resolve('src/lib/offlineCache.ts');
+const offTsCode = fs.readFileSync(offSourcePath, 'utf8');
+const { outputText: offOutputText } = ts.transpileModule(offTsCode, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+});
+const offDataUrl = `data:text/javascript;base64,${Buffer.from(offOutputText, 'utf8').toString('base64')}`;
+const off = await import(offDataUrl);
+
+assert.equal(off.isLikelyNetworkError(new Error('Failed to fetch'), true), true);
+assert.equal(off.isLikelyNetworkError(new Error('Load failed'), true), true);
+assert.equal(off.isLikelyNetworkError(new Error('NetworkError when attempting to fetch'), true), true);
+assert.equal(off.isLikelyNetworkError(new Error('Anything'), false), true);
+assert.equal(off.isLikelyNetworkError(new Error('Juzuk 12 sudah dipilih oleh Abu'), true), false);
+assert.equal(off.isLikelyNetworkError(new Error('Sesi telah tamat tempoh.'), true), false);
+
+const claimOp = { roundNumber: 1, juzukNumber: 5, action: 'claim', queuedAt: '2027-02-05T08:00:00Z' };
+const completeOp = { roundNumber: 1, juzukNumber: 5, action: 'complete', queuedAt: '2027-02-05T09:00:00Z' };
+const releaseOp = { roundNumber: 1, juzukNumber: 5, action: 'release', queuedAt: '2027-02-05T10:00:00Z' };
+const otherOp = { roundNumber: 1, juzukNumber: 9, action: 'complete', queuedAt: '2027-02-05T08:30:00Z' };
+
+assert.deepEqual(off.enqueueTadarusOp([claimOp], releaseOp), [], 'Offline claim + release must cancel');
+assert.deepEqual(
+  off.enqueueTadarusOp([claimOp], completeOp),
+  [claimOp, completeOp],
+  'Offline claim + complete must remain ordered'
+);
+assert.deepEqual(
+  off.enqueueTadarusOp([claimOp, completeOp], releaseOp),
+  [],
+  'Offline claim + complete + release must cancel'
+);
+assert.deepEqual(
+  off.enqueueTadarusOp([completeOp], releaseOp),
+  [releaseOp],
+  'Server-owned complete replaced by release'
+);
+assert.deepEqual(
+  off.enqueueTadarusOp([otherOp, claimOp], releaseOp),
+  [otherOp],
+  'Cancelling one juzuk must keep other juzuks intact'
+);
+
+const baseOfflineState = {
+  room: summaryRoom,
+  me: summaryMembers[0],
+  members: summaryMembers,
+  tadarus: [
+    {
+      id: 't-5',
+      round_number: 2,
+      juzuk_number: 5,
+      status: 'available',
+      claimed_by_member_id: null,
+      claimed_by_name: null,
+      claimed_at: null,
+      completed_at: null,
+    },
+  ],
+  recent_logs: [],
+  my_logged_dates: ['2027-02-09'],
+};
+
+const optProgress = off.applyOptimisticProgress(baseOfflineState, {
+  currentPage: 204,
+  targetKhatam: 1,
+  solatChecklist: { '2027-02-10': { subuh: true } },
+  bookmarkNote: 'Ayat 10',
+  isUdzur: false,
+  udzurDays: 0,
+  updatedAt: '2027-02-10T06:00:00',
+});
+assert.equal(optProgress.me.current_page, 204);
+assert.equal(optProgress.members[0].current_page, 204);
+assert.ok(optProgress.my_logged_dates.includes('2027-02-10'));
+
+const optClaim = off.applyOptimisticTadarus(optProgress, {
+  roundNumber: 2,
+  juzukNumber: 5,
+  action: 'claim',
+  queuedAt: '2027-02-10T06:05:00Z',
+});
+assert.equal(optClaim.tadarus[0].status, 'in_progress');
+assert.equal(optClaim.tadarus[0].claimed_by_member_id, 'm1');
+const optComplete = off.applyOptimisticTadarus(optClaim, {
+  roundNumber: 2,
+  juzukNumber: 5,
+  action: 'complete',
+  queuedAt: '2027-02-10T07:05:00Z',
+});
+assert.equal(optComplete.tadarus[0].status, 'completed');
+const optRelease = off.applyOptimisticTadarus(optComplete, {
+  roundNumber: 2,
+  juzukNumber: 5,
+  action: 'release',
+  queuedAt: '2027-02-10T08:05:00Z',
+});
+assert.equal(optRelease.tadarus[0].status, 'available');
+assert.equal(optRelease.tadarus[0].claimed_by_member_id, null);
+
+// Queue mismatch guard
+const mismatched = off.applyPendingQueueToState(baseOfflineState, {
+  roomCode: 'OTHER99',
+  memberId: 'm1',
+  pendingProgress: {
+    currentPage: 500,
+    targetKhatam: 1,
+    solatChecklist: {},
+    bookmarkNote: '',
+    isUdzur: false,
+    udzurDays: 0,
+    updatedAt: '2027-02-10T06:00:00',
+  },
+  pendingTadarus: [],
+});
+assert.equal(mismatched.me.current_page, 200, 'Mismatched room queue must be ignored');
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS, CHECKLIST PRUNE, OFFLINE QUEUE & BILINGUAL CHECKS PASSED!');

@@ -40,7 +40,11 @@ export function clearStoredSession(): void {
 function formatRpcError(err: unknown): Error {
   if (err && typeof err === 'object' && 'message' in err) {
     const msg = String((err as { message: unknown }).message);
-    if (msg.includes('Failed to fetch')) {
+    if (
+      msg.includes('Failed to fetch') ||
+      msg.includes('Load failed') ||
+      msg.includes('NetworkError')
+    ) {
       return new Error('Tiada sambungan internet atau pelayan tidak dapat dicapai.');
     }
     return new Error(msg);

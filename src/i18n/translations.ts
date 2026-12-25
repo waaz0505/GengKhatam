@@ -129,6 +129,12 @@ export const TRANSLATIONS = {
       themeDarkAria: 'Tukar ke Mod Gelap',
       langSwitchAria: 'Tukar bahasa',
     },
+    offline: {
+      offlineIdle: 'Mod luar talian · Bacaan & tadarus disimpan pada peranti',
+      offlinePending: (n: number) => `Luar talian · ${n} perubahan akan diselaraskan automatik`,
+      syncingPending: (n: number) => `Menyelaraskan ${n} perubahan tertunda...`,
+      syncNowBtn: 'Selaras',
+    },
     auth: {
       tabEnter: 'Masuk Bilik',
       tabCreate: 'Cipta Bilik',
@@ -395,6 +401,9 @@ export const TRANSLATIONS = {
       errPinReset: 'Gagal menetapkan semula PIN ahli.',
       errPinChange: 'Gagal menukar PIN. Semak PIN semasa anda.',
       errSync: 'Gagal menyegerakkan data terkini.',
+      savedOffline: 'Disimpan luar talian. Akan diselaraskan secara automatik bila internet kembali.',
+      offlineSynced: (n: number) => `${n} perubahan luar talian berjaya diselaraskan.`,
+      onlineRequired: 'Tindakan ini memerlukan sambungan internet.',
     },
   },
   en: {
@@ -414,6 +423,14 @@ export const TRANSLATIONS = {
       themeLightAria: 'Switch to Light Mode',
       themeDarkAria: 'Switch to Dark Mode',
       langSwitchAria: 'Switch language',
+    },
+    offline: {
+      offlineIdle: 'Offline mode · Reading & tadarus saved on device',
+      offlinePending: (n: number) =>
+        `Offline · ${n} change${n === 1 ? '' : 's'} queued to auto-sync`,
+      syncingPending: (n: number) =>
+        `Syncing ${n} pending change${n === 1 ? '' : 's'}...`,
+      syncNowBtn: 'Sync',
     },
     auth: {
       tabEnter: 'Enter Room',
@@ -681,6 +698,10 @@ export const TRANSLATIONS = {
       errPinReset: 'Unable to reset member PIN.',
       errPinChange: 'Unable to change PIN. Verify your current PIN.',
       errSync: 'Unable to synchronise latest data.',
+      savedOffline: 'Saved offline. Will auto-sync when back online.',
+      offlineSynced: (n: number) =>
+        `${n} offline change${n === 1 ? '' : 's'} synced.`,
+      onlineRequired: 'This action requires an internet connection.',
     },
   },
 } as const;

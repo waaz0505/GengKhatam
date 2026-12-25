@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { Moon, RefreshCw, Sun, WifiOff } from 'lucide-react';
 import AuthScreen from './components/AuthScreen';
 import BottomNav from './components/BottomNav';
 import GengTab from './components/GengTab';
@@ -12,6 +12,7 @@ import {
   formatRoomCodeDisplay,
   isInactiveOver24h,
   normalizeRoomCode,
+  pruneSolatChecklist,
 } from './data/quranData';
 import {
   TRANSLATIONS,
@@ -42,6 +43,22 @@ import {
   updateMyProgress,
   updateRoomSettings,
 } from './lib/api';
+import {
+  applyOptimisticProgress,
+  applyOptimisticTadarus,
+  applyPendingQueueToState,
+  clearOfflineData,
+  countPendingItems,
+  enqueueTadarusOp,
+  isLikelyNetworkError,
+  loadCachedRoomState,
+  loadOfflineQueue,
+  saveCachedRoomState,
+  saveOfflineQueue,
+  type OfflineQueue,
+  type PendingProgressPayload,
+  type PendingTadarusOp,
+} from './lib/offlineCache';
 import type {
   PaceStrategy,
   ReadingSpeed,
@@ -77,7 +94,18 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [supabaseRefreshKey, setSupabaseRefreshKey] = useState(0);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [pendingCount, setPendingCount] = useState<number>(0);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const roomStateRef = useRef<RoomState | null>(null);
+  const syncInFlightRef = useRef(false);
+  const offlineNotifiedRef = useRef(false);
+
+  useEffect(() => {
+    roomStateRef.current = roomState;
+  }, [roomState]);
 
   const t = TRANSLATIONS[lang];
 
@@ -145,36 +173,197 @@ export default function App() {
 
   const syncState = useCallback(
     async (activeSession: StoredSession, silent = false) => {
+      if (syncInFlightRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsOnline(false);
+        setLoading(false);
+        setSyncing(false);
+        return;
+      }
+
+      syncInFlightRef.current = true;
       if (!silent) setSyncing(true);
       setLoadError(null);
+
       try {
-        const next = await fetchRoomState(activeSession);
-        setRoomState(next);
+        let queue = loadOfflineQueue(activeSession.roomCode);
+        let syncedCount = 0;
+        const conflictMessages: string[] = [];
+        let latestServerState: RoomState | null = null;
+
+        // Flush pending personal progress first
+        if (queue?.pendingProgress) {
+          const payload = queue.pendingProgress;
+          try {
+            latestServerState = await updateMyProgress(activeSession, payload);
+            const currentQueue = loadOfflineQueue(activeSession.roomCode) ?? queue;
+            if (currentQueue.pendingProgress?.updatedAt === payload.updatedAt) {
+              currentQueue.pendingProgress = null;
+            }
+            queue = currentQueue;
+            saveOfflineQueue(queue);
+            saveCachedRoomState(latestServerState);
+            syncedCount++;
+          } catch (err) {
+            if (isLikelyNetworkError(err)) {
+              setIsOnline(false);
+              return;
+            }
+            const msg = err instanceof Error ? err.message : t.toasts.errSaveProgress;
+            if (msg.includes('Sesi')) {
+              clearStoredSession();
+              clearOfflineData();
+              setSession(null);
+              setRoomState(null);
+              setPendingCount(0);
+              return;
+            }
+            const currentQueue = loadOfflineQueue(activeSession.roomCode) ?? queue;
+            currentQueue.pendingProgress = null;
+            queue = currentQueue;
+            saveOfflineQueue(queue);
+            conflictMessages.push(msg);
+          }
+        }
+
+        // Flush pending tadarus actions in FIFO order (server FOR UPDATE wins on conflict)
+        while (queue && queue.pendingTadarus.length > 0) {
+          const op = queue.pendingTadarus[0];
+          if (latestServerState && op.roundNumber !== latestServerState.room.tadarus_round) {
+            queue = {
+              ...queue,
+              pendingTadarus: queue.pendingTadarus.slice(1),
+            };
+            saveOfflineQueue(queue);
+            continue;
+          }
+          try {
+            latestServerState = await performTadarusAction(
+              activeSession,
+              op.juzukNumber,
+              op.action
+            );
+            const currentQueue = loadOfflineQueue(activeSession.roomCode) ?? queue;
+            currentQueue.pendingTadarus = currentQueue.pendingTadarus.filter(
+              (item) =>
+                !(
+                  item.roundNumber === op.roundNumber &&
+                  item.juzukNumber === op.juzukNumber &&
+                  item.action === op.action &&
+                  item.queuedAt === op.queuedAt
+                )
+            );
+            queue = currentQueue;
+            saveOfflineQueue(queue);
+            saveCachedRoomState(latestServerState);
+            syncedCount++;
+          } catch (err) {
+            if (isLikelyNetworkError(err)) {
+              setIsOnline(false);
+              return;
+            }
+            const msg = err instanceof Error ? err.message : t.toasts.errTadarus;
+            if (msg.includes('Sesi')) {
+              clearStoredSession();
+              clearOfflineData();
+              setSession(null);
+              setRoomState(null);
+              setPendingCount(0);
+              return;
+            }
+            const currentQueue = loadOfflineQueue(activeSession.roomCode) ?? queue;
+            currentQueue.pendingTadarus = currentQueue.pendingTadarus.filter(
+              (item) =>
+                !(item.roundNumber === op.roundNumber && item.juzukNumber === op.juzukNumber)
+            );
+            queue = currentQueue;
+            saveOfflineQueue(queue);
+            conflictMessages.push(msg);
+          }
+        }
+
+        // Pull latest authoritative state from Supabase
+        const fresh = await fetchRoomState(activeSession);
+        setIsOnline(true);
+        offlineNotifiedRef.current = false;
+        saveCachedRoomState(fresh);
+        const remaining = loadOfflineQueue(activeSession.roomCode);
+        setRoomState(applyPendingQueueToState(fresh, remaining));
+        setPendingCount(countPendingItems(remaining));
+
+        if (conflictMessages.length > 0) {
+          showToast(conflictMessages[0]);
+        } else if (syncedCount > 0) {
+          showToast(t.toasts.offlineSynced(syncedCount));
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : t.toasts.errSync;
         if (message.includes('Sesi')) {
           clearStoredSession();
+          clearOfflineData();
           setSession(null);
           setRoomState(null);
+          setPendingCount(0);
+        } else if (isLikelyNetworkError(err)) {
+          setIsOnline(false);
+          if (!roomStateRef.current) {
+            setLoadError(message);
+          }
         } else {
-          setLoadError(message);
+          if (!roomStateRef.current) {
+            setLoadError(message);
+          }
+          if (!silent) showToast(message);
         }
-        if (!silent) showToast(message);
       } finally {
+        syncInFlightRef.current = false;
         setLoading(false);
         setSyncing(false);
       }
     },
-    [showToast, t.toasts.errSync]
+    [showToast, t.toasts]
   );
 
+  // Instant offline startup from cached state, then background sync
   useEffect(() => {
     if (!session) {
       setLoading(false);
+      setPendingCount(0);
       return;
     }
-    setLoading(true);
+
+    const cached = loadCachedRoomState(session.roomCode);
+    const queue = loadOfflineQueue(session.roomCode);
+    setPendingCount(countPendingItems(queue));
+
+    if (cached) {
+      setRoomState(applyPendingQueueToState(cached, queue));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     void syncState(session, true);
+  }, [session, syncState]);
+
+  // Listen to connectivity changes for immediate auto-sync when back online
+  useEffect(() => {
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+    const onOnline = () => {
+      setIsOnline(true);
+      offlineNotifiedRef.current = false;
+      if (session) {
+        void syncState(session, true);
+      }
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
   }, [session, syncState]);
 
   useEffect(() => {
@@ -221,15 +410,91 @@ export default function App() {
     udzurDays: number;
   }) {
     if (!session) return;
+    const current = roomStateRef.current;
     const bookmarkChanged =
-      roomState !== null && payload.bookmarkNote.trim() !== roomState.me.bookmark_note;
+      current !== null && payload.bookmarkNote.trim() !== current.me.bookmark_note;
+
+    const prunedChecklist = pruneSolatChecklist(payload.solatChecklist);
+    const pendingPayload: PendingProgressPayload = {
+      currentPage: payload.currentPage,
+      targetKhatam: payload.targetKhatam,
+      solatChecklist: prunedChecklist,
+      bookmarkNote: payload.bookmarkNote,
+      isUdzur: payload.isUdzur,
+      udzurDays: payload.udzurDays,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (current) {
+      const nextQueue: OfflineQueue = loadOfflineQueue(session.roomCode) ?? {
+        roomCode: session.roomCode,
+        memberId: current.me.id,
+        pendingProgress: null,
+        pendingTadarus: [],
+      };
+      nextQueue.pendingProgress = pendingPayload;
+      saveOfflineQueue(nextQueue);
+      setPendingCount(countPendingItems(nextQueue));
+
+      const optimistic = applyOptimisticProgress(current, pendingPayload);
+      setRoomState(optimistic);
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      if (!offlineNotifiedRef.current || bookmarkChanged) {
+        offlineNotifiedRef.current = true;
+        showToast(t.toasts.savedOffline);
+      }
+      return;
+    }
+
     setBusy(true);
     try {
-      const updated = await updateMyProgress(session, payload);
-      setRoomState(updated);
+      const updated = await updateMyProgress(session, {
+        ...payload,
+        solatChecklist: prunedChecklist,
+      });
+      setIsOnline(true);
+      offlineNotifiedRef.current = false;
+      saveCachedRoomState(updated);
+
+      const qAfter = loadOfflineQueue(session.roomCode);
+      if (qAfter && qAfter.pendingProgress?.updatedAt === pendingPayload.updatedAt) {
+        qAfter.pendingProgress = null;
+        saveOfflineQueue(qAfter);
+      }
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
+      setPendingCount(countPendingItems(remaining));
+
       if (bookmarkChanged) showToast(t.toasts.bookmarkSaved);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t.toasts.errSaveProgress);
+      if (isLikelyNetworkError(err)) {
+        setIsOnline(false);
+        if (!offlineNotifiedRef.current || bookmarkChanged) {
+          offlineNotifiedRef.current = true;
+          showToast(t.toasts.savedOffline);
+        }
+        return;
+      }
+      const msg = err instanceof Error ? err.message : t.toasts.errSaveProgress;
+      if (msg.includes('Sesi')) {
+        clearStoredSession();
+        clearOfflineData();
+        setSession(null);
+        setRoomState(null);
+        setPendingCount(0);
+        return;
+      }
+      const qAfter = loadOfflineQueue(session.roomCode);
+      if (qAfter && qAfter.pendingProgress?.updatedAt === pendingPayload.updatedAt) {
+        qAfter.pendingProgress = null;
+        saveOfflineQueue(qAfter);
+        setPendingCount(countPendingItems(qAfter));
+      }
+      showToast(msg);
+      void syncState(session, true);
     } finally {
       setBusy(false);
     }
@@ -237,10 +502,50 @@ export default function App() {
 
   async function handleTadarusAction(juzukNumber: number, action: TadarusAction) {
     if (!session) return;
+    const current = roomStateRef.current;
+    if (!current) return;
+
+    const op: PendingTadarusOp = {
+      roundNumber: current.room.tadarus_round,
+      juzukNumber,
+      action,
+      queuedAt: new Date().toISOString(),
+    };
+
+    const queueOfflineOp = () => {
+      const existingQueue: OfflineQueue = loadOfflineQueue(session.roomCode) ?? {
+        roomCode: session.roomCode,
+        memberId: current.me.id,
+        pendingProgress: null,
+        pendingTadarus: [],
+      };
+      existingQueue.pendingTadarus = enqueueTadarusOp(existingQueue.pendingTadarus, op);
+      saveOfflineQueue(existingQueue);
+      setPendingCount(countPendingItems(existingQueue));
+
+      const base = roomStateRef.current ?? current;
+      setRoomState(applyOptimisticTadarus(base, op));
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      queueOfflineOp();
+      if (!offlineNotifiedRef.current) {
+        offlineNotifiedRef.current = true;
+        showToast(t.toasts.savedOffline);
+      }
+      return;
+    }
+
     setBusy(true);
     try {
       const updated = await performTadarusAction(session, juzukNumber, action);
-      setRoomState(updated);
+      setIsOnline(true);
+      offlineNotifiedRef.current = false;
+      saveCachedRoomState(updated);
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
+      setPendingCount(countPendingItems(remaining));
       showToast(
         action === 'claim'
           ? t.toasts.juzukClaimed(juzukNumber)
@@ -249,7 +554,26 @@ export default function App() {
             : t.toasts.juzukReleased(juzukNumber)
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t.toasts.errTadarus);
+      if (isLikelyNetworkError(err)) {
+        setIsOnline(false);
+        queueOfflineOp();
+        if (!offlineNotifiedRef.current) {
+          offlineNotifiedRef.current = true;
+          showToast(t.toasts.savedOffline);
+        }
+        return;
+      }
+      const msg = err instanceof Error ? err.message : t.toasts.errTadarus;
+      if (msg.includes('Sesi')) {
+        clearStoredSession();
+        clearOfflineData();
+        setSession(null);
+        setRoomState(null);
+        setPendingCount(0);
+        return;
+      }
+      showToast(msg);
+      void syncState(session, true);
     } finally {
       setBusy(false);
     }
@@ -257,10 +581,16 @@ export default function App() {
 
   async function handleNewRound() {
     if (!session) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return;
+    }
     setBusy(true);
     try {
       const updated = await startNewTadarusRound(session);
-      setRoomState(updated);
+      saveCachedRoomState(updated);
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
       showToast(t.toasts.newRoundStarted(updated.room.tadarus_round));
     } catch (err) {
       showToast(err instanceof Error ? err.message : t.toasts.errNewRound);
@@ -275,10 +605,16 @@ export default function App() {
     startDate: string;
   }) {
     if (!session) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return;
+    }
     setBusy(true);
     try {
       const updated = await updateRoomSettings(session, params);
-      setRoomState(updated);
+      saveCachedRoomState(updated);
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
       showToast(t.toasts.roomUpdated);
     } catch (err) {
       showToast(err instanceof Error ? err.message : t.toasts.errUpdateRoom);
@@ -289,10 +625,16 @@ export default function App() {
 
   async function handleToggleRoomLock(isLocked: boolean) {
     if (!session) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return;
+    }
     setBusy(true);
     try {
       const updated = await toggleRoomLock(session, isLocked);
-      setRoomState(updated);
+      saveCachedRoomState(updated);
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
       showToast(isLocked ? t.toasts.roomLocked : t.toasts.roomUnlocked);
     } catch (err) {
       showToast(err instanceof Error ? err.message : t.toasts.errSecurityAction);
@@ -305,6 +647,10 @@ export default function App() {
     targetMemberId: string
   ): Promise<{ temp_pin: string; display_name: string } | null> {
     if (!session) return null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return null;
+    }
     setBusy(true);
     try {
       return await adminResetMemberPin(session, targetMemberId);
@@ -318,6 +664,10 @@ export default function App() {
 
   async function handleChangeMyPin(oldPin: string, newPin: string): Promise<boolean> {
     if (!session) return false;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return false;
+    }
     setBusy(true);
     try {
       await changeMyPin(session, oldPin, newPin);
@@ -333,10 +683,16 @@ export default function App() {
 
   async function handleRemoveMember(memberId: string) {
     if (!session) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return;
+    }
     setBusy(true);
     try {
       const updated = await removeMember(session, memberId);
-      setRoomState(updated);
+      saveCachedRoomState(updated);
+      const remaining = loadOfflineQueue(session.roomCode);
+      setRoomState(applyPendingQueueToState(updated, remaining));
       showToast(t.toasts.memberRemoved);
     } catch (err) {
       showToast(err instanceof Error ? err.message : t.toasts.errRemoveMember);
@@ -351,6 +707,8 @@ export default function App() {
     try {
       await logoutSession(session);
     } finally {
+      clearOfflineData();
+      setPendingCount(0);
       setBusy(false);
       setSession(null);
       setRoomState(null);
@@ -359,9 +717,15 @@ export default function App() {
 
   async function handleLogoutAll() {
     if (!session) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(t.toasts.onlineRequired);
+      return;
+    }
     setBusy(true);
     try {
       await logoutAllSessions(session);
+      clearOfflineData();
+      setPendingCount(0);
       setSession(null);
       setRoomState(null);
       showToast(t.toasts.loggedOutAll);
@@ -507,6 +871,36 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {/* Compact Offline / Pending Sync Banner */}
+        {(!isOnline || pendingCount > 0) && (
+          <div className="shrink-0 z-10 px-4 py-2 bg-[var(--gold-soft)] border-b border-[var(--gold-border)] flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--gold)]">
+            <span className="flex items-center gap-1.5 min-w-0">
+              {!isOnline ? (
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+              )}
+              <span className="truncate">
+                {!isOnline
+                  ? pendingCount > 0
+                    ? t.offline.offlinePending(pendingCount)
+                    : t.offline.offlineIdle
+                  : t.offline.syncingPending(pendingCount)}
+              </span>
+            </span>
+            {isOnline && pendingCount > 0 && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => void syncState(session)}
+                className="px-2.5 py-1 rounded-full bg-[var(--gold)]/15 border border-[var(--gold-border)] text-[11px] font-semibold shrink-0 disabled:opacity-50"
+              >
+                {t.offline.syncNowBtn}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Main Content */}
         <main

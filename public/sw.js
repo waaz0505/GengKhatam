@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gengkhatam-v7';
-const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const CACHE_NAME = 'gengkhatam-v8';
+const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html').then((r) => r || Response.error()))
+        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./') || Response.error()))
     );
     return;
   }
