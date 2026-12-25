@@ -233,4 +233,120 @@ assert.equal(q.formatRoomCodeDisplay('KHT482'), 'KHT-482');
 const genCode = q.generateMeetRoomCode();
 assert.match(genCode, /^[A-Z]{3}-[2-9]{3}$/);
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE & BILINGUAL CHECKS PASSED!');
+// 11. External Mushaf Link Resolver (iOS & Android PWA / Browser)
+const extSourcePath = path.resolve('src/lib/externalLink.ts');
+const extTsCode = fs.readFileSync(extSourcePath, 'utf8');
+const { outputText: extOutputText } = ts.transpileModule(extTsCode, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+});
+const extDataUrl = `data:text/javascript;base64,${Buffer.from(extOutputText, 'utf8').toString('base64')}`;
+const ext = await import(extDataUrl);
+
+const targetMushaf = 'https://quran.com/page/42';
+
+// 11.1 Normal iPhone Safari -> native new tab
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1',
+    isStandalone: false,
+  }),
+  { mode: 'native_new_tab', href: targetMushaf }
+);
+
+// 11.2 Normal iPhone Chrome -> native new tab
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+    isStandalone: false,
+  }),
+  { mode: 'native_new_tab', href: targetMushaf }
+);
+
+// 11.3 iPhone Standalone PWA on iOS 18 -> x-safari- redirect
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    isStandalone: true,
+  }),
+  { mode: 'redirect', href: `x-safari-${targetMushaf}` }
+);
+
+// 11.4 iPhone Standalone PWA on older iOS 16 -> safe fallback native new tab
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+    isStandalone: true,
+  }),
+  { mode: 'native_new_tab', href: targetMushaf }
+);
+
+// 11.5 iPhone WhatsApp in-app browser on iOS 18 -> x-safari- redirect
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WhatsApp/2.25.1',
+    isStandalone: false,
+  }),
+  { mode: 'redirect', href: `x-safari-${targetMushaf}` }
+);
+
+// 11.6 Android Chrome Standalone PWA -> intent targeting com.android.chrome with fallback
+const androidChromePwa = ext.resolveExternalNavigation(targetMushaf, {
+  userAgent:
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  isStandalone: true,
+});
+assert.equal(androidChromePwa.mode, 'redirect');
+assert.ok(androidChromePwa.href.startsWith('intent://quran.com/page/42#Intent;scheme=https;'));
+assert.ok(androidChromePwa.href.includes('package=com.android.chrome;'));
+assert.ok(
+  androidChromePwa.href.includes(
+    `S.browser_fallback_url=${encodeURIComponent(targetMushaf)};end`
+  )
+);
+
+// 11.7 Android Samsung Internet Standalone PWA -> intent targeting Samsung browser
+const androidSamsungPwa = ext.resolveExternalNavigation(targetMushaf, {
+  userAgent:
+    'Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36',
+  isStandalone: true,
+});
+assert.equal(androidSamsungPwa.mode, 'redirect');
+assert.ok(androidSamsungPwa.href.includes('package=com.sec.android.app.sbrowser;'));
+
+// 11.8 Android WebView -> intent without hardcoded Chrome package, with fallback
+const androidWebView = ext.resolveExternalNavigation(targetMushaf, {
+  userAgent:
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36',
+  isStandalone: false,
+});
+assert.equal(androidWebView.mode, 'redirect');
+assert.ok(!androidWebView.href.includes('package=com.android.chrome;'));
+assert.ok(androidWebView.href.includes('S.browser_fallback_url='));
+
+// 11.9 Normal Android Chrome & Desktop -> native new tab
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    isStandalone: false,
+  }),
+  { mode: 'native_new_tab', href: targetMushaf }
+);
+assert.deepEqual(
+  ext.resolveExternalNavigation(targetMushaf, {
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    isStandalone: false,
+  }),
+  { mode: 'native_new_tab', href: targetMushaf }
+);
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK & BILINGUAL CHECKS PASSED!');

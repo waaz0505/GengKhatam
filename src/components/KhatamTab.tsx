@@ -30,6 +30,7 @@ import {
   getTodayDateKey,
 } from '../data/quranData';
 import { TRANSLATIONS, loadGuideSeen, saveGuideSeen, type Lang } from '../i18n/translations';
+import { handleExternalLinkClick } from '../lib/externalLink';
 import { renderMilestoneCard, shareOrDownloadMilestoneCard } from '../lib/milestoneCard';
 import type {
   MemberInfo,
@@ -132,6 +133,7 @@ export default function KhatamTab({
   const isBehind = !pacing.isPreRamadhan && !me.is_udzur && pacing.deltaPages < -4;
   const isAhead = !pacing.isPreRamadhan && !me.is_udzur && pacing.deltaPages >= 10;
   const doneSolatCount = SOLAT_KEYS.filter((k) => Boolean(todaySolat[k])).length;
+  const mushafUrl = getQuranComPageUrl(me.current_page);
 
   useEffect(() => {
     if (!shareOpen || !canvasRef.current) return;
@@ -368,9 +370,10 @@ export default function KhatamTab({
           </button>
 
           <a
-            href={getQuranComPageUrl(me.current_page)}
+            href={mushafUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => handleExternalLinkClick(e, mushafUrl)}
             className="mushaf-card min-h-[62px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] active:scale-[0.97] transition touch-manipulation"
           >
             <BookOpen className="w-4 h-4 text-[var(--accent)]" />
