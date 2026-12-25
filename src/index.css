@@ -7,70 +7,72 @@
 
 :root {
   color-scheme: light;
-  /* Sajadah & Mushaf — Light (Warm Alabaster, Masjid Teal, Mushaf Gold) */
-  --bg-page: #F6F3EC;
-  --bg-surface: #FFFFFF;
-  --bg-surface-soft: #EFEAE0;
-  --bg-input: #FAF8F3;
-  --border: #E5DED0;
-  --border-strong: #D5CBB7;
-  --text-primary: #142422;
-  --text-secondary: #4D5E5A;
-  --text-muted: #70807C;
-  --accent: #0F5C52;
-  --accent-hover: #0B4941;
-  --accent-soft: #E5F1EE;
-  --nav-active: #0F5C52;
+  /* Fajr Sky & Open Horizon — Light (Airy Morning Mist, Dawn Gold, Masjid Teal) */
+  --bg-page: #F2F7F7;
+  --header-bg: rgba(235, 244, 245, 0.72);
+  --bg-surface: rgba(255, 255, 255, 0.80);
+  --bg-sheet: rgba(255, 255, 255, 0.94);
+  --bg-surface-soft: rgba(226, 239, 238, 0.70);
+  --bg-input: rgba(246, 250, 250, 0.90);
+  --border: rgba(15, 76, 82, 0.11);
+  --border-card: rgba(255, 255, 255, 0.88);
+  --border-strong: rgba(15, 76, 82, 0.22);
+  --text-primary: #102629;
+  --text-secondary: #435D60;
+  --text-muted: #657F82;
+  --accent: #0F635A;
+  --accent-hover: #0B4F48;
+  --accent-soft: rgba(15, 99, 90, 0.11);
+  --nav-active: #0F635A;
   --nav-active-engaged: #093E37;
-  --gold: #A97C28;
-  --gold-soft: #F7EFE0;
-  --gold-border: rgba(169, 124, 40, 0.28);
-  --hero-bg: linear-gradient(150deg, #115E53 0%, #0B3F38 100%);
-  --hero-text: #FAF7F0;
-  --hero-muted: #CFE2DD;
+  --gold: #A77822;
+  --gold-soft: rgba(223, 184, 104, 0.18);
+  --gold-border: rgba(167, 120, 34, 0.28);
+  --hero-bg: linear-gradient(148deg, #136A61 0%, #0D4B4E 56%, #0D3D4A 100%);
+  --hero-text: #FAF9F4;
+  --hero-muted: #CEE6E4;
   --danger: #A63636;
-  --danger-soft: #FBEFEF;
+  --danger-soft: rgba(166, 54, 54, 0.10);
   --udzur: #6A4D8D;
-  --udzur-soft: #F3EEF9;
-  --shadow-card: 0 1px 2px rgba(17, 46, 41, 0.04), 0 8px 24px rgba(17, 46, 41, 0.05);
-  --shadow-hero: 0 14px 34px rgba(11, 63, 56, 0.20);
-  --shadow-nav: 0 8px 28px rgba(17, 46, 41, 0.12);
-  --pattern-color: %230F5C52;
-  --pattern-opacity: 0.045;
+  --udzur-soft: rgba(106, 77, 141, 0.11);
+  --shadow-card: 0 2px 6px rgba(13, 61, 74, 0.04), 0 12px 28px rgba(13, 61, 74, 0.07);
+  --shadow-hero: 0 16px 36px rgba(11, 63, 68, 0.22);
+  --shadow-nav: 0 10px 30px rgba(13, 61, 74, 0.14);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* Sajadah & Mushaf — Dark (Velvet Night Teal, Luminous Jade, Champagne Gold) */
-  --bg-page: #0B1413;
-  --bg-surface: #12201E;
-  --bg-surface-soft: #182A27;
-  --bg-input: #0F1A18;
-  --border: rgba(218, 185, 114, 0.14);
-  --border-strong: rgba(218, 185, 114, 0.26);
-  --text-primary: #F4F0E6;
-  --text-secondary: #B2C2BD;
-  --text-muted: #7F938E;
-  --accent: #2C9B88;
-  --accent-hover: #248272;
-  --accent-soft: rgba(44, 155, 136, 0.17);
-  --nav-active: #4FD8BF;
+  /* Open Night Sky & Dawn Horizon — Dark (Deep Twilight Slate-Teal, Luminous Jade, Champagne Gold) */
+  --bg-page: #0B1824;
+  --header-bg: rgba(11, 24, 36, 0.68);
+  --bg-surface: rgba(18, 37, 49, 0.72);
+  --bg-sheet: rgba(15, 31, 42, 0.94);
+  --bg-surface-soft: rgba(28, 54, 68, 0.64);
+  --bg-input: rgba(11, 24, 35, 0.72);
+  --border: rgba(186, 224, 232, 0.14);
+  --border-card: rgba(186, 224, 232, 0.16);
+  --border-strong: rgba(218, 185, 114, 0.28);
+  --text-primary: #F3F5F4;
+  --text-secondary: #B4C8CC;
+  --text-muted: #7F9CA2;
+  --accent: #2FA693;
+  --accent-hover: #268C7B;
+  --accent-soft: rgba(47, 166, 147, 0.18);
+  --nav-active: #57DEC7;
   --nav-active-engaged: #FFFFFF;
-  --gold: #DFB868;
-  --gold-soft: rgba(223, 184, 104, 0.13);
-  --gold-border: rgba(223, 184, 104, 0.28);
-  --hero-bg: linear-gradient(150deg, #144A42 0%, #0D2F2A 100%);
-  --hero-text: #F8F5EE;
-  --hero-muted: #C2DBD5;
-  --danger: #E88282;
-  --danger-soft: rgba(232, 130, 130, 0.14);
-  --udzur: #C6AAEB;
-  --udzur-soft: rgba(198, 170, 235, 0.15);
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.22), 0 12px 28px rgba(0, 0, 0, 0.24);
-  --shadow-hero: 0 16px 38px rgba(0, 0, 0, 0.42);
-  --shadow-nav: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --pattern-color: %23DFB868;
-  --pattern-opacity: 0.055;
+  --gold: #E2BD70;
+  --gold-soft: rgba(226, 189, 112, 0.14);
+  --gold-border: rgba(226, 189, 112, 0.30);
+  --hero-bg: linear-gradient(148deg, #165D5D 0%, #0F404C 56%, #0C2E3E 100%);
+  --hero-text: #F7F8F5;
+  --hero-muted: #C2DFE2;
+  --danger: #EC8888;
+  --danger-soft: rgba(236, 136, 136, 0.15);
+  --udzur: #C8ACEC;
+  --udzur-soft: rgba(200, 172, 236, 0.16);
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.20), 0 14px 32px rgba(3, 12, 20, 0.28);
+  --shadow-hero: 0 18px 40px rgba(3, 12, 20, 0.44);
+  --shadow-nav: 0 12px 34px rgba(3, 12, 20, 0.46);
 }
 
 @layer base {
@@ -124,31 +126,52 @@
   font-family: var(--font-serif-editorial);
 }
 
-/* Subtle tiled Rub el Hizb Islamic geometric background */
+/* Open Atmospheric Dawn Sky & Night Horizon Background (zero repeating grid) */
 .islamic-pattern-bg {
   background-color: var(--bg-page);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%238c7b56' stroke-opacity='0.09' stroke-width='0.8'%3E%3Crect x='34' y='34' width='28' height='28'/%3E%3Crect x='34' y='34' width='28' height='28' transform='rotate(45 48 48)'/%3E%3Ccircle cx='48' cy='48' r='2'/%3E%3Ccircle cx='0' cy='0' r='10'/%3E%3Ccircle cx='96' cy='0' r='10'/%3E%3Ccircle cx='0' cy='96' r='10'/%3E%3Ccircle cx='96' cy='96' r='10'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 96px 96px;
+  background-image:
+    radial-gradient(125% 56% at 50% -10%, rgba(236, 198, 128, 0.36) 0%, rgba(236, 198, 128, 0.10) 44%, transparent 74%),
+    radial-gradient(92% 54% at 8% 18%, rgba(145, 206, 218, 0.36) 0%, transparent 66%),
+    radial-gradient(88% 50% at 94% 26%, rgba(164, 222, 206, 0.30) 0%, transparent 64%),
+    radial-gradient(115% 44% at 50% 106%, rgba(154, 212, 204, 0.32) 0%, rgba(236, 212, 162, 0.16) 48%, transparent 76%),
+    linear-gradient(180deg, #E3EFF2 0%, #F1F6F6 36%, #F8F7F2 72%, #E9F3F1 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 :root[data-theme="dark"] .islamic-pattern-bg {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23dfb868' stroke-opacity='0.065' stroke-width='0.8'%3E%3Crect x='34' y='34' width='28' height='28'/%3E%3Crect x='34' y='34' width='28' height='28' transform='rotate(45 48 48)'/%3E%3Ccircle cx='48' cy='48' r='2'/%3E%3Ccircle cx='0' cy='0' r='10'/%3E%3Ccircle cx='96' cy='0' r='10'/%3E%3Ccircle cx='0' cy='96' r='10'/%3E%3Ccircle cx='96' cy='96' r='10'/%3E%3C/g%3E%3C/svg%3E");
+  background-image:
+    radial-gradient(1.5px 1.5px at 16% 11%, rgba(244, 240, 230, 0.32) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 78% 8%, rgba(226, 189, 112, 0.34) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 42% 17%, rgba(206, 235, 240, 0.26) 0%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 88% 22%, rgba(244, 240, 230, 0.24) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 26% 26%, rgba(206, 235, 240, 0.20) 0%, transparent 100%),
+    radial-gradient(130% 60% at 50% -12%, rgba(54, 152, 170, 0.34) 0%, rgba(30, 96, 122, 0.16) 46%, transparent 76%),
+    radial-gradient(82% 46% at 88% 12%, rgba(226, 189, 112, 0.14) 0%, transparent 64%),
+    radial-gradient(118% 46% at 50% 106%, rgba(44, 164, 146, 0.24) 0%, rgba(28, 86, 112, 0.14) 50%, transparent 78%),
+    linear-gradient(180deg, #091725 0%, #0D202F 40%, #0F232C 74%, #0B1B26 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .mushaf-card {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border-card);
   box-shadow: var(--shadow-card);
 }
 
 .mushaf-hero {
   background: var(--hero-bg);
-  border: 1px solid rgba(223, 184, 104, 0.28);
+  border: 1px solid rgba(226, 189, 112, 0.30);
   box-shadow: var(--shadow-hero);
 }
 
 .mushaf-sheet {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-sheet);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
   border: 1px solid var(--border-strong);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22);
   max-height: 90dvh;
@@ -182,15 +205,15 @@
 :root[data-theme="dark"] .liquid-glass-surface {
   background: linear-gradient(
     180deg,
-    rgba(28, 48, 44, 0.36) 0%,
-    rgba(11, 20, 19, 0.28) 100%
+    rgba(26, 52, 66, 0.42) 0%,
+    rgba(11, 24, 36, 0.34) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(210, 236, 242, 0.22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
     inset 0 -1px 0 rgba(0, 0, 0, 0.28),
-    0 12px 32px rgba(0, 0, 0, 0.38),
-    0 2px 8px rgba(0, 0, 0, 0.22);
+    0 12px 32px rgba(3, 12, 20, 0.40),
+    0 2px 8px rgba(3, 12, 20, 0.24);
 }
 
 .liquid-glass-lens {

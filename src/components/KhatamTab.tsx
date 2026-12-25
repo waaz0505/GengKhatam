@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Download,
   Flame,
+  Minus,
   Moon,
   Plus,
   RotateCcw,
@@ -510,17 +511,32 @@ export default function KhatamTab({
           </span>
         </button>
 
-        {/* Clean 4-Icon Quick Dock */}
-        <div className="grid grid-cols-4 gap-2">
+        {/* Clean 5-Icon Quick Dock (-1, +1, Surah, Mushaf, Share) */}
+        <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            disabled={busy || me.current_page <= 0}
+            aria-label={tk.minusOneAria}
+            onClick={() => adjustPages(-1)}
+            className="mushaf-card min-h-[62px] px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-40 active:scale-[0.97] transition touch-manipulation"
+          >
+            <Minus className="w-4 h-4 text-[var(--text-secondary)]" />
+            <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+              {tk.dockMinusOne}
+            </span>
+          </button>
+
           <button
             type="button"
             disabled={busy || me.current_page >= TOTAL_MUSHAF_PAGES}
             aria-label={tk.plusOneAria}
             onClick={() => adjustPages(1)}
-            className="mushaf-card min-h-[62px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-45 active:scale-[0.97] transition touch-manipulation"
+            className="mushaf-card min-h-[62px] px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-40 active:scale-[0.97] transition touch-manipulation"
           >
             <Plus className="w-4 h-4 text-[var(--accent)]" />
-            <span className="text-[12px] font-semibold">{tk.dockPlusOne}</span>
+            <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+              {tk.dockPlusOne}
+            </span>
           </button>
 
           <button
@@ -531,10 +547,12 @@ export default function KhatamTab({
               setPickerSurah(String(currentSurah.number));
               setPickerOpen(true);
             }}
-            className="mushaf-card min-h-[62px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-45 active:scale-[0.97] transition touch-manipulation"
+            className="mushaf-card min-h-[62px] px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] disabled:opacity-45 active:scale-[0.97] transition touch-manipulation"
           >
             <Search className="w-4 h-4 text-[var(--accent)]" />
-            <span className="text-[12px] font-semibold">{tk.dockSurah}</span>
+            <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+              {tk.dockSurah}
+            </span>
           </button>
 
           <a
@@ -542,19 +560,23 @@ export default function KhatamTab({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => handleExternalLinkClick(e, mushafUrl)}
-            className="mushaf-card min-h-[62px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] active:scale-[0.97] transition touch-manipulation"
+            className="mushaf-card min-h-[62px] px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] active:scale-[0.97] transition touch-manipulation"
           >
             <BookOpen className="w-4 h-4 text-[var(--accent)]" />
-            <span className="text-[12px] font-semibold">{tk.dockMushaf}</span>
+            <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+              {tk.dockMushaf}
+            </span>
           </a>
 
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="mushaf-card min-h-[62px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] active:scale-[0.97] transition touch-manipulation"
+            className="mushaf-card min-h-[62px] px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)] active:scale-[0.97] transition touch-manipulation"
           >
             <Share2 className="w-4 h-4 text-[var(--gold)]" />
-            <span className="text-[12px] font-semibold">{tk.dockShare}</span>
+            <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+              {tk.dockShare}
+            </span>
           </button>
         </div>
       </section>

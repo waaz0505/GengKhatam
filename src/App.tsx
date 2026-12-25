@@ -843,7 +843,7 @@ export default function App() {
     <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden islamic-pattern-bg flex justify-center">
       <div className="w-full max-w-[440px] h-full flex flex-col relative overflow-hidden">
         {/* Clean Header */}
-        <header className="shrink-0 z-20 bg-[var(--bg-page)]/92 backdrop-blur-md border-b border-[var(--border)] safe-top">
+        <header className="shrink-0 z-20 bg-[var(--header-bg)] backdrop-blur-xl border-b border-[var(--border)] safe-top">
           <div className="px-4 h-[60px] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h1 className="font-serif-display text-[20px] font-semibold text-[var(--text-primary)] truncate leading-tight">
