@@ -9,16 +9,11 @@ import type {
 
 const SESSION_KEY = 'gk_session_v1';
 
-// -----------------------------------------------------------------------------
-// Session Persistence (hanya token sesi opaque, TIADA PIN / kata laluan disimpan)
-// -----------------------------------------------------------------------------
-
 export function loadStoredSession(): StoredSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession & { mode?: string }>;
-    // Abaikan sebarang sesi lama mod percubaan jika wujud
     if (parsed.mode === 'demo' || parsed.sessionToken === 'demo-local-token') {
       localStorage.removeItem(SESSION_KEY);
       return null;
@@ -41,29 +36,36 @@ export function clearStoredSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-// -----------------------------------------------------------------------------
-// Error Normalization
-// -----------------------------------------------------------------------------
-
 function formatRpcError(err: unknown): Error {
   if (err && typeof err === 'object' && 'message' in err) {
     const msg = String((err as { message: unknown }).message);
     if (msg.includes('Failed to fetch')) {
-      return new Error('Tiada sambungan internet atau pelayan Supabase tidak dapat dicapai.');
+      return new Error('Tiada sambungan internet atau pelayan tidak dapat dicapai.');
     }
     return new Error(msg);
   }
   return new Error('Ralat tidak dijangka berlaku. Sila cuba semula.');
 }
 
+function normalizeState(data: unknown): RoomState {
+  const raw = data as Partial<RoomState>;
+  return {
+    ...(raw as RoomState),
+    room: {
+      ...(raw.room as RoomState['room']),
+      is_locked: Boolean(raw.room?.is_locked),
+    },
+    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
+  };
+}
+
 // -----------------------------------------------------------------------------
-// Live Production Supabase RPC Client
+// Live Supabase RPC Client (Google Meet-style Room Code Auth)
 // -----------------------------------------------------------------------------
 
 export async function createRoom(params: {
   roomName: string;
   roomCode: string;
-  roomSecret: string;
   ramadhanDays: number;
   startDate: string;
   creatorName: string;
@@ -73,7 +75,6 @@ export async function createRoom(params: {
   const { data, error } = await supabase.rpc('gk_create_room', {
     p_room_name: params.roomName,
     p_room_code: params.roomCode,
-    p_room_secret: params.roomSecret,
     p_ramadhan_days: params.ramadhanDays,
     p_start_date: params.startDate,
     p_creator_name: params.creatorName,
@@ -85,14 +86,12 @@ export async function createRoom(params: {
 
 export async function joinRoom(params: {
   roomCode: string;
-  roomSecret: string;
   displayName: string;
   pin: string;
 }): Promise<AuthResult> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.rpc('gk_join_room', {
     p_room_code: params.roomCode,
-    p_room_secret: params.roomSecret,
     p_display_name: params.displayName,
     p_pin: params.pin,
   });
@@ -121,15 +120,7 @@ export async function fetchRoomState(session: StoredSession): Promise<RoomState>
     p_session_token: session.sessionToken,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function updateMyProgress(
@@ -154,15 +145,7 @@ export async function updateMyProgress(
     p_udzur_days: payload.udzurDays,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function performTadarusAction(
@@ -177,15 +160,7 @@ export async function performTadarusAction(
     p_action: action,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function startNewTadarusRound(session: StoredSession): Promise<RoomState> {
@@ -194,15 +169,7 @@ export async function startNewTadarusRound(session: StoredSession): Promise<Room
     p_session_token: session.sessionToken,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function updateRoomSettings(
@@ -217,15 +184,7 @@ export async function updateRoomSettings(
     p_start_date: params.startDate,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function toggleRoomLock(
@@ -238,25 +197,32 @@ export async function toggleRoomLock(
     p_is_locked: isLocked,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
-export async function rotateRoomSecret(
+export async function adminResetMemberPin(
   session: StoredSession,
-  newSecret: string
+  targetMemberId: string
+): Promise<{ temp_pin: string; display_name: string }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('gk_admin_reset_pin', {
+    p_session_token: session.sessionToken,
+    p_target_member_id: targetMemberId,
+  });
+  if (error) throw formatRpcError(error);
+  return data as { temp_pin: string; display_name: string };
+}
+
+export async function changeMyPin(
+  session: StoredSession,
+  oldPin: string,
+  newPin: string
 ): Promise<void> {
   const supabase = getSupabaseClient();
-  const { error } = await supabase.rpc('gk_rotate_room_secret', {
+  const { error } = await supabase.rpc('gk_change_my_pin', {
     p_session_token: session.sessionToken,
-    p_new_secret: newSecret,
+    p_old_pin: oldPin,
+    p_new_pin: newPin,
   });
   if (error) throw formatRpcError(error);
 }
@@ -271,15 +237,7 @@ export async function removeMember(
     p_target_member_id: targetMemberId,
   });
   if (error) throw formatRpcError(error);
-  const raw = data as Partial<RoomState>;
-  return {
-    ...(raw as RoomState),
-    room: {
-      ...(raw.room as RoomState['room']),
-      is_locked: Boolean(raw.room?.is_locked),
-    },
-    my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
-  };
+  return normalizeState(data);
 }
 
 export async function logoutSession(session: StoredSession): Promise<void> {

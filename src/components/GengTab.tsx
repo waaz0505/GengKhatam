@@ -1,6 +1,7 @@
-import { Bookmark, Clock, Copy, MessageCircle, Share2, Users } from 'lucide-react';
+import { Bookmark, Clock, Link2, MessageCircle, Share2 } from 'lucide-react';
 import {
   TOTAL_MUSHAF_PAGES,
+  buildRoomInviteUrl,
   calculateCollectiveKhatam,
   calculatePacing,
   formatRelativeTime,
@@ -11,6 +12,7 @@ import {
 } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { MemberInfo, RoomInfo, TadarusJuzuk } from '../types';
+import { MosqueDomeIcon } from './IslamicIcons';
 
 interface GengTabProps {
   lang: Lang;
@@ -21,17 +23,17 @@ interface GengTabProps {
   onToast: (message: string) => void;
 }
 
-function getStatusColorClass(status: string): string {
+function getStatusBadgeClass(status: string): string {
   switch (status) {
     case 'completed':
-      return 'bg-[var(--gold-soft)] text-[var(--gold)] border-[var(--gold)]/35';
+      return 'bg-[var(--gold-soft)] text-[var(--gold)] border-[var(--gold-border)]';
     case 'ahead':
     case 'on_track':
       return 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/25';
     case 'udzur':
       return 'bg-[var(--udzur-soft)] text-[var(--udzur)] border-[var(--udzur)]/25';
     default:
-      return 'bg-[var(--gold-soft)] text-[var(--gold)] border-[var(--gold)]/35';
+      return 'bg-[var(--gold-soft)] text-[var(--gold)] border-[var(--gold-border)]';
   }
 }
 
@@ -75,15 +77,6 @@ export default function GengTab({
 
   const summaryText = generateWhatsAppSummary(room, members, tadarus, new Date(), lang);
 
-  async function handleCopySummary() {
-    try {
-      await navigator.clipboard.writeText(summaryText);
-      onToast(tg.copiedToast);
-    } catch {
-      onToast(tg.copyFailedToast);
-    }
-  }
-
   function handleOpenWhatsApp() {
     window.open(
       `https://wa.me/?text=${encodeURIComponent(summaryText)}`,
@@ -92,79 +85,91 @@ export default function GengTab({
     );
   }
 
+  async function handleCopyInvite() {
+    const url = buildRoomInviteUrl(room.room_code);
+    try {
+      await navigator.clipboard.writeText(url);
+      onToast(tg.inviteCopiedToast);
+    } catch {
+      onToast(url);
+    }
+  }
+
   function buildNudgeUrl(targetName: string, currentPage: number): string {
     const msg = tg.remindMsg(targetName, currentPage, TOTAL_MUSHAF_PAGES);
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   }
 
   return (
-    <div className="space-y-5">
-      {/* Collective Khatam Glass Hero */}
-      <section className="glass-hero rounded-3xl p-5 text-[var(--hero-text)] space-y-4">
+    <div className="space-y-4">
+      {/* Collective Khatam Hero Card */}
+      <section className="mushaf-hero rounded-[28px] p-5 text-[var(--hero-text)] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[12px] font-medium text-[#D6E4DD]">{tg.collectiveEyebrow}</p>
+            <p className="text-[12px] font-medium text-[var(--hero-muted)]">
+              {tg.collectiveEyebrow}
+            </p>
             <h2 className="font-serif-display text-[30px] leading-tight font-semibold mt-0.5 tabular-nums">
               {tg.collectiveUnit(collective.khatamCount.toFixed(1))}
             </h2>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-white/12 border border-[#D4AE5E]/35 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5 text-[#F4E6C1]" />
+          <div className="w-11 h-11 rounded-2xl bg-white/10 border border-[#DFB868]/35 flex items-center justify-center shrink-0">
+            <MosqueDomeIcon className="w-6 h-6 text-[#F4E4BE]" />
           </div>
         </div>
 
         <div>
-          <div className="flex items-center justify-between text-[12px] text-[#D6E4DD] mb-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[var(--hero-muted)] mb-1.5">
             <span>{tg.collectiveProgressLabel}</span>
             <span className="font-semibold tabular-nums">{collective.nextKhatamProgressPct}%</span>
           </div>
           <div className="h-2 rounded-full bg-white/15 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#D4AE5E] transition-all duration-300"
+              className="h-full rounded-full bg-[#DFB868] transition-all duration-300"
               style={{ width: `${collective.nextKhatamProgressPct}%` }}
             />
           </div>
         </div>
 
         <div className="grid grid-cols-3 divide-x divide-white/15 text-center pt-1">
-          <div className="px-1">
+          <div>
             <p className="font-serif-display text-[22px] leading-none font-semibold tabular-nums">
               {collective.totalPages}
             </p>
-            <p className="text-[11px] text-[#CBE0D5] mt-1">{tg.summaryPages}</p>
+            <p className="text-[11px] text-[var(--hero-muted)] mt-1">{tg.summaryPages}</p>
           </div>
-          <div className="px-1">
+          <div>
             <p className="font-serif-display text-[22px] leading-none font-semibold tabular-nums">
               {members.length}
             </p>
-            <p className="text-[11px] text-[#CBE0D5] mt-1">{tg.summaryMembers}</p>
+            <p className="text-[11px] text-[var(--hero-muted)] mt-1">{tg.summaryMembers}</p>
           </div>
-          <div className="px-1">
-            <p className="font-serif-display text-[22px] leading-none font-semibold text-[#F4E6C1] tabular-nums">
+          <div>
+            <p className="font-serif-display text-[22px] leading-none font-semibold text-[#F4E4BE] tabular-nums">
               {onTrackCount}/{members.length}
             </p>
-            <p className="text-[11px] text-[#CBE0D5] mt-1">{tg.summaryOnTrack}</p>
+            <p className="text-[11px] text-[var(--hero-muted)] mt-1">{tg.summaryOnTrack}</p>
           </div>
         </div>
       </section>
 
-      {/* Share Controls */}
-      <div className="flex gap-2.5">
+      {/* Action Buttons: WhatsApp Summary & 1-Tap Invite Link */}
+      <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={handleOpenWhatsApp}
-          className="flex-1 min-w-0 min-h-[50px] px-4 rounded-2xl bg-[var(--accent)] text-white font-semibold text-[14px] flex items-center justify-center gap-2 hover:bg-[var(--accent-hover)] active:scale-[0.99] transition touch-manipulation shadow-sm"
+          className="min-h-[48px] px-3 rounded-2xl bg-[var(--accent)] text-white font-semibold text-[13px] flex items-center justify-center gap-1.5 hover:bg-[var(--accent-hover)] active:scale-[0.98] transition touch-manipulation"
         >
           <Share2 className="w-4 h-4 shrink-0" />
           <span className="truncate">{tg.shareWhatsapp}</span>
         </button>
         <button
           type="button"
-          onClick={handleCopySummary}
-          aria-label={tg.copyAria}
-          className="w-[50px] min-h-[50px] rounded-2xl glass-surface text-[var(--text-primary)] flex items-center justify-center hover:opacity-90 transition shrink-0 touch-manipulation"
+          onClick={handleCopyInvite}
+          className="min-h-[48px] px-3 rounded-2xl mushaf-card text-[var(--text-primary)] font-semibold text-[13px] flex items-center justify-center gap-1.5 hover:bg-[var(--bg-surface-soft)] active:scale-[0.98] transition touch-manipulation"
         >
-          <Copy className="w-4 h-4" />
+          <Link2 className="w-4 h-4 text-[var(--gold)] shrink-0" />
+          <span className="truncate">{tg.copyInviteBtn}</span>
         </button>
       </div>
 
@@ -177,36 +182,48 @@ export default function GengTab({
           <span className="text-[12px] text-[var(--text-muted)]">{tg.sortHint}</span>
         </div>
 
-        <div className="rounded-3xl glass-surface divide-y divide-[var(--border-hairline)] overflow-hidden">
+        <div className="mushaf-card rounded-3xl divide-y divide-[var(--border)] overflow-hidden">
           {sortedMetrics.map(({ member, pacing, juzuk, surah, inactive }) => {
             const isMe = member.id === me.id;
+            const initial = member.display_name.trim().charAt(0).toUpperCase() || '?';
             return (
-              <article key={member.id} className="p-5">
+              <article key={member.id} className="p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-[16px] font-semibold text-[var(--text-primary)] truncate">
-                        {member.display_name}
-                      </h4>
-                      {isMe && (
-                        <span className="text-[11px] font-semibold text-[var(--accent)]">
-                          ({tg.youBadge})
-                        </span>
-                      )}
-                      {member.role === 'admin' && (
-                        <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                          · {tg.adminBadge}
-                        </span>
-                      )}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-serif-display text-[18px] font-semibold shrink-0 ${
+                        isMe
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--gold-soft)] text-[var(--gold)] border border-[var(--gold-border)]'
+                      }`}
+                    >
+                      {initial}
                     </div>
-                    <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
-                      {member.current_page === 0
-                        ? tg.notStarted
-                        : tg.memberProgress(juzuk, member.current_page, surah.name)}
-                    </p>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
+                          {member.display_name}
+                        </h4>
+                        {isMe && (
+                          <span className="text-[11px] font-semibold text-[var(--accent)]">
+                            ({tg.youBadge})
+                          </span>
+                        )}
+                        {member.role === 'admin' && (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            · {tg.adminBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[13px] text-[var(--text-secondary)] truncate">
+                        {member.current_page === 0
+                          ? tg.notStarted
+                          : tg.memberProgress(juzuk, member.current_page, surah.name)}
+                      </p>
+                    </div>
                   </div>
                   <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 ${getStatusColorClass(
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 ${getStatusBadgeClass(
                       pacing.status
                     )}`}
                   >
@@ -214,9 +231,8 @@ export default function GengTab({
                   </span>
                 </div>
 
-                {/* Progress Bar */}
-                <div className="mt-3.5 flex items-center gap-3">
-                  <div className="flex-1 h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="flex-1 h-2 rounded-full bg-[var(--bg-surface-soft)] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{
@@ -230,13 +246,13 @@ export default function GengTab({
                       }}
                     />
                   </div>
-                  <span className="text-[13px] font-semibold text-[var(--text-secondary)] tabular-nums w-10 text-right">
+                  <span className="text-[12px] font-semibold text-[var(--text-secondary)] tabular-nums w-9 text-right">
                     {pacing.percentComplete}%
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
-                  <span className="flex items-center gap-1.5">
+                <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
+                  <span className="flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     {formatRelativeTime(member.last_updated_at, lang)}
                   </span>
@@ -245,16 +261,16 @@ export default function GengTab({
                       href={buildNudgeUrl(member.display_name, member.current_page)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--gold)]/35 bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[12px] hover:opacity-90 transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[11px]"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 text-[var(--gold)]" />
+                      <MessageCircle className="w-3 h-3 text-[var(--gold)]" />
                       {tg.remindBtn}
                     </a>
                   )}
                 </div>
 
                 {member.bookmark_note && (
-                  <p className="mt-2.5 text-[12px] text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <p className="mt-2 text-[12px] text-[var(--text-secondary)] flex items-center gap-1.5">
                     <Bookmark className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                     <span className="truncate">{member.bookmark_note}</span>
                   </p>

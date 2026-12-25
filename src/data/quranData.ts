@@ -735,3 +735,41 @@ export function downloadIcsFile(icsContent: string, filename: string): void {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+// -----------------------------------------------------------------------------
+// Google Meet-style Room Code & Invite Link Helpers
+// -----------------------------------------------------------------------------
+
+export function normalizeRoomCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+}
+
+export function formatRoomCodeDisplay(code: string): string {
+  const clean = normalizeRoomCode(code);
+  if (clean.length === 6) {
+    return `${clean.slice(0, 3)}-${clean.slice(3)}`;
+  }
+  return clean;
+}
+
+export function generateMeetRoomCode(): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 3; i++) {
+    partA += letters[Math.floor(Math.random() * letters.length)];
+    partB += digits[Math.floor(Math.random() * digits.length)];
+  }
+  return `${partA}-${partB}`;
+}
+
+export function buildRoomInviteUrl(roomCode: string): string {
+  const clean = normalizeRoomCode(roomCode);
+  if (typeof window === 'undefined') return `?room=${clean}`;
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('room', clean);
+  return url.toString();
+}

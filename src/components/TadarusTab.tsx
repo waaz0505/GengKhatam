@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, RotateCcw, Sparkles, X } from 'lucide-react';
 import { JUZUK_LIST } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import type { MemberInfo, RoomInfo, TadarusAction, TadarusJuzuk } from '../types';
+import { RubElHizbIcon } from './IslamicIcons';
 
 type FilterMode = 'all' | 'available' | 'in_progress' | 'completed';
 
@@ -36,10 +37,7 @@ export default function TadarusTab({
   const allDone = completedCount === 30;
   const percent = Math.round((completedCount / 30) * 100);
 
-  const filtered = tadarus.filter((t) => {
-    if (filter === 'all') return true;
-    return t.status === filter;
-  });
+  const filtered = tadarus.filter((t) => (filter === 'all' ? true : t.status === filter));
 
   async function runAction(action: TadarusAction) {
     if (!selected) return;
@@ -67,25 +65,27 @@ export default function TadarusTab({
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Frosted Emerald Round Header */}
-      <section className="glass-hero rounded-3xl p-5 text-[var(--hero-text)]">
+    <div className="space-y-4">
+      {/* Compact Hero Round Header */}
+      <section className="mushaf-hero rounded-[28px] p-5 text-[var(--hero-text)]">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[12px] font-medium text-[#D6E4DD]">{tt.eyebrow}</p>
-            <h2 className="font-serif-display text-[28px] leading-tight font-semibold mt-0.5">
-              {tt.roundHeading(room.tadarus_round)}
-            </h2>
-            <p className="text-[13px] text-[#E3ECE7] mt-1">
-              {tt.roundProgress(completedCount, inProgressCount)}
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-white/10 border border-[#DFB868]/35 flex items-center justify-center shrink-0">
+              <RubElHizbIcon className="w-5 h-5 text-[#F4E4BE]" />
+            </div>
+            <div>
+              <p className="text-[12px] font-medium text-[var(--hero-muted)]">{tt.eyebrow}</p>
+              <h2 className="font-serif-display text-[26px] leading-tight font-semibold">
+                {tt.roundHeading(room.tadarus_round)}
+              </h2>
+            </div>
           </div>
           {(me.role === 'admin' || allDone) && (
             <button
               type="button"
               disabled={busy}
               onClick={() => setConfirmRound(true)}
-              className="min-h-[40px] px-3.5 rounded-xl bg-white/12 hover:bg-white/20 border border-[#D4AE5E]/35 text-[12px] font-semibold text-[#F7F4EC] flex items-center gap-1.5 transition touch-manipulation shrink-0"
+              className="min-h-[38px] px-3 rounded-xl bg-white/12 hover:bg-white/20 border border-[#DFB868]/35 text-[12px] font-semibold text-[#F4E4BE] flex items-center gap-1.5 transition shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               {tt.newRoundBtn}
@@ -93,23 +93,27 @@ export default function TadarusTab({
           )}
         </div>
 
-        <div className="mt-4 h-2 rounded-full bg-white/15 overflow-hidden">
+        <p className="text-[13px] text-[var(--hero-muted)] mt-3">
+          {tt.roundProgress(completedCount, inProgressCount)}
+        </p>
+
+        <div className="mt-2.5 h-2 rounded-full bg-white/15 overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#D4AE5E] transition-all duration-300"
+            className="h-full rounded-full bg-[#DFB868] transition-all duration-300"
             style={{ width: `${percent}%` }}
           />
         </div>
 
         {allDone && (
-          <div className="mt-3.5 pt-3 border-t border-white/15 flex items-center gap-2 text-[13px] font-medium text-[#F4E6C1]">
+          <div className="mt-3 pt-3 border-t border-white/15 flex items-center gap-2 text-[13px] font-medium text-[#F4E4BE]">
             <Sparkles className="w-4 h-4 shrink-0" />
             {tt.allDoneBanner(room.tadarus_round)}
           </div>
         )}
       </section>
 
-      {/* 4-Column Glass Segmented Filter */}
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-surface">
+      {/* 4-Column Segmented Filter */}
+      <div className="mushaf-card grid grid-cols-4 gap-1 p-1 rounded-2xl">
         {filterOptions.map((f) => (
           <button
             key={f.id}
@@ -117,7 +121,7 @@ export default function TadarusTab({
             onClick={() => setFilter(f.id)}
             className={`min-h-[40px] px-1 rounded-xl text-[13px] font-semibold transition touch-manipulation truncate ${
               filter === f.id
-                ? 'bg-[var(--accent)] text-white shadow-sm'
+                ? 'bg-[var(--accent)] text-white'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -126,9 +130,9 @@ export default function TadarusTab({
         ))}
       </div>
 
-      {/* 3-Column 30-Juzuk Glass Grid */}
+      {/* 3-Column 30-Juzuk Grid */}
       {filtered.length === 0 ? (
-        <div className="glass-surface rounded-3xl p-8 text-center text-[14px] text-[var(--text-secondary)]">
+        <div className="mushaf-card rounded-3xl p-8 text-center text-[14px] text-[var(--text-secondary)]">
           {tt.emptyFilter}
         </div>
       ) : (
@@ -137,13 +141,17 @@ export default function TadarusTab({
             const meta = JUZUK_LIST.find((j) => j.number === item.juzuk_number);
             const isMine = item.claimed_by_member_id === me.id;
 
-            let cardClass = 'glass-surface text-[var(--text-primary)] hover:border-[var(--accent)]/50';
+            let cardStyle =
+              'mushaf-card text-[var(--text-primary)] hover:border-[var(--accent)]/50';
             if (item.status === 'completed') {
-              cardClass =
-                'glass-surface !bg-[var(--accent-soft)] !border-[var(--accent)]/35 text-[var(--text-primary)]';
+              cardStyle =
+                'bg-[var(--accent-soft)] border border-[var(--accent)]/30 text-[var(--text-primary)]';
             } else if (item.status === 'in_progress' && isMine) {
-              cardClass =
-                'glass-spotlight text-[var(--text-primary)]';
+              cardStyle =
+                'bg-[var(--gold-soft)] border border-[var(--gold-border)] text-[var(--text-primary)]';
+            } else if (item.status === 'in_progress') {
+              cardStyle =
+                'bg-[var(--bg-surface-soft)] border border-[var(--border)] text-[var(--text-primary)]';
             }
 
             return (
@@ -152,10 +160,10 @@ export default function TadarusTab({
                 type="button"
                 disabled={busy}
                 onClick={() => setSelected(item)}
-                className={`min-h-[104px] rounded-2xl p-3 flex flex-col justify-between text-left transition active:scale-[0.97] touch-manipulation ${cardClass}`}
+                className={`min-h-[100px] rounded-2xl p-3 flex flex-col justify-between text-left transition active:scale-[0.97] touch-manipulation ${cardStyle}`}
               >
                 <div className="flex items-start justify-between w-full">
-                  <span className="font-serif-display text-[22px] leading-none font-semibold tabular-nums">
+                  <span className="font-serif-display text-[23px] leading-none font-semibold tabular-nums">
                     {item.juzuk_number}
                   </span>
                   {item.status === 'completed' ? (
@@ -163,7 +171,7 @@ export default function TadarusTab({
                   ) : item.status === 'in_progress' ? (
                     <Clock className="w-4 h-4 text-[var(--gold)]" />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-[var(--border-hairline)] mt-1" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--border-strong)] mt-1" />
                   )}
                 </div>
 
@@ -199,14 +207,14 @@ export default function TadarusTab({
           role="dialog"
           aria-modal="true"
           aria-labelledby="tadarus-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
         >
-          <div className="w-full max-w-[440px] glass-strong rounded-t-3xl sm:rounded-3xl p-6 safe-bottom shadow-2xl space-y-5">
+          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-5">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3
                   id="tadarus-dialog-title"
-                  className="font-serif-display text-[24px] font-semibold text-[var(--text-primary)] leading-tight"
+                  className="font-serif-display text-[24px] font-semibold leading-tight"
                 >
                   {tt.juzukTitle(selected.juzuk_number)}
                 </h3>
@@ -223,14 +231,14 @@ export default function TadarusTab({
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                 aria-label={closeAria}
+                className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] p-4 text-[14px] text-[var(--text-primary)]">
+            <div className="rounded-2xl bg-[var(--bg-input)] border border-[var(--border)] p-4 text-[14px]">
               <span className="text-[var(--text-secondary)]">{tt.modalStatusLabel} </span>
               <strong>
                 {selected.status === 'available'
@@ -247,7 +255,7 @@ export default function TadarusTab({
                   type="button"
                   disabled={busy}
                   onClick={() => runAction('claim')}
-                  className="w-full min-h-[52px] rounded-xl bg-[var(--accent)] text-white font-semibold text-[15px] hover:bg-[var(--accent-hover)]"
+                  className="w-full min-h-[52px] rounded-xl bg-[var(--accent)] text-white font-semibold text-[15px]"
                 >
                   {tt.claimBtn(selected.juzuk_number)}
                 </button>
@@ -259,7 +267,7 @@ export default function TadarusTab({
                     type="button"
                     disabled={busy}
                     onClick={() => runAction('complete')}
-                    className="w-full min-h-[52px] rounded-xl bg-[var(--accent)] text-white font-semibold text-[15px] hover:bg-[var(--accent-hover)]"
+                    className="w-full min-h-[52px] rounded-xl bg-[var(--accent)] text-white font-semibold text-[15px]"
                   >
                     {tt.completeBtn}
                   </button>
@@ -267,7 +275,7 @@ export default function TadarusTab({
                     type="button"
                     disabled={busy}
                     onClick={() => runAction('release')}
-                    className="w-full min-h-[48px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold text-[14px]"
+                    className="w-full min-h-[48px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface-soft)] font-semibold text-[14px]"
                   >
                     {tt.releaseBtn}
                   </button>
@@ -279,7 +287,7 @@ export default function TadarusTab({
                   type="button"
                   disabled={busy}
                   onClick={() => runAction('release')}
-                  className="w-full min-h-[48px] rounded-xl border border-[var(--gold)]/45 bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[14px]"
+                  className="w-full min-h-[48px] rounded-xl border border-[var(--gold-border)] bg-[var(--gold-soft)] font-semibold text-[14px]"
                 >
                   {tt.reopenBtn}
                 </button>
@@ -301,13 +309,10 @@ export default function TadarusTab({
           role="dialog"
           aria-modal="true"
           aria-labelledby="round-dialog-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
         >
-          <div className="w-full max-w-[440px] glass-strong rounded-t-3xl sm:rounded-3xl p-6 safe-bottom shadow-2xl space-y-4">
-            <h3
-              id="round-dialog-title"
-              className="font-serif-display text-[22px] font-semibold text-[var(--text-primary)]"
-            >
+          <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom space-y-4">
+            <h3 id="round-dialog-title" className="font-serif-display text-[22px] font-semibold">
               {tt.confirmRoundTitle(room.tadarus_round + 1)}
             </h3>
             <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
@@ -317,7 +322,7 @@ export default function TadarusTab({
               <button
                 type="button"
                 onClick={() => setConfirmRound(false)}
-                className="flex-1 min-h-[48px] rounded-xl border border-[var(--border-hairline)] text-[var(--text-primary)] font-semibold text-[14px]"
+                className="flex-1 min-h-[48px] rounded-xl border border-[var(--border)] font-semibold text-[14px]"
               >
                 {tt.cancelBtn}
               </button>

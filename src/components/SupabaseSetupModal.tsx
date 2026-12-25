@@ -56,7 +56,7 @@ export default function SupabaseSetupModal({
       aria-labelledby="supabase-modal-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
     >
-      <div className="w-full max-w-[440px] glass-strong rounded-t-3xl sm:rounded-3xl p-6 safe-bottom shadow-2xl max-h-[90dvh] overflow-y-auto">
+      <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-6 safe-bottom max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-[var(--accent)]" />
@@ -70,14 +70,14 @@ export default function SupabaseSetupModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+            className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]"
             aria-label={TRANSLATIONS[lang].khatam.closeAria}
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="mb-4 p-3.5 rounded-2xl bg-[var(--gold-soft)] border border-[var(--gold)]/30 flex gap-2.5">
+        <div className="mb-4 p-3.5 rounded-2xl bg-[var(--gold-soft)] border border-[var(--gold-border)] flex gap-2.5">
           <ShieldAlert className="w-5 h-5 text-[var(--gold)] shrink-0 mt-0.5" />
           <p className="text-[13px] leading-relaxed text-[var(--text-primary)]">
             <strong>{t.warningLead}</strong> {t.warningBody}
@@ -101,7 +101,7 @@ export default function SupabaseSetupModal({
               placeholder="https://xxxxx.supabase.co"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/80 text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]"
+              className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)]"
             />
           </div>
 
@@ -115,7 +115,7 @@ export default function SupabaseSetupModal({
               placeholder="eyJhbGciOiJIUzI1NiIs..."
               value={anonKey}
               onChange={(e) => setAnonKey(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/80 text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]"
+              className="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)] font-mono"
             />
           </div>
 
@@ -130,7 +130,7 @@ export default function SupabaseSetupModal({
               <button
                 type="button"
                 onClick={handleClear}
-                className="min-h-[48px] px-4 rounded-xl border border-[var(--danger)]/35 text-[var(--danger)] font-semibold text-sm flex items-center gap-1.5 hover:bg-[var(--danger-soft)]"
+                className="min-h-[48px] px-4 rounded-xl border border-[var(--danger)]/35 text-[var(--danger)] font-semibold text-sm flex items-center gap-1.5"
               >
                 <Trash2 className="w-4 h-4" />
                 {t.removeBtn}
@@ -138,7 +138,7 @@ export default function SupabaseSetupModal({
             )}
             <button
               type="submit"
-              className="flex-1 min-h-[48px] rounded-xl bg-[var(--accent)] text-white font-semibold text-sm hover:bg-[var(--accent-hover)] transition"
+              className="flex-1 min-h-[48px] rounded-xl bg-[var(--accent)] text-white font-semibold text-sm hover:bg-[var(--accent-hover)]"
             >
               {t.saveBtn}
             </button>

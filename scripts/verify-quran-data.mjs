@@ -227,4 +227,10 @@ const summaryEn = q.generateWhatsAppSummary(summaryRoom, summaryMembers, summary
 assert.match(summaryEn, /Individual Khatam Progress/);
 assert.match(summaryEn, /Round 2/);
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS & BILINGUAL CHECKS PASSED!');
+// 10. Google Meet-style Room Code Helpers
+assert.equal(q.normalizeRoomCode('kht-482'), 'KHT482');
+assert.equal(q.formatRoomCodeDisplay('KHT482'), 'KHT-482');
+const genCode = q.generateMeetRoomCode();
+assert.match(genCode, /^[A-Z]{3}-[2-9]{3}$/);
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE & BILINGUAL CHECKS PASSED!');

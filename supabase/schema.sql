@@ -1,17 +1,17 @@
 -- =============================================================================
--- GengKhatam — Production Hardened Supabase Postgres Schema
+-- GengKhatam v2 — Supabase Postgres Schema (Google Meet-Style Room Code)
 -- =============================================================================
 -- Seni bina keselamatan:
 -- 1. SEMUA 6 jadual mengaktifkan RLS + REVOKE ALL daripada anon & authenticated.
 -- 2. TIADA polisi `USING (true)` — akses terus ke `/rest/v1/<table>` akan gagal.
--- 3. Semua operasi hanya melalui `SECURITY DEFINER` RPC (`gk_*`) yang:
+-- 3. Semua operasi hanya melalui 14 fungsi `SECURITY DEFINER` (`gk_*`) yang:
 --    - menetapkan `search_path = public, extensions`
---    - menyemak token sesi SHA-256 (tamat tempoh + boleh ditarik balik)
---    - mengesahkan hak milik (ahli hanya boleh ubah rekod sendiri; admin utk tetapan bilik)
---    - menggunakan bcrypt (`gen_salt('bf', 10)`) untuk kod laluan bilik & PIN ahli
+--    - menyemak token sesi SHA-256 (tamat tempoh 45 hari + boleh ditarik balik)
+--    - mengesahkan hak milik (ahli hanya boleh ubah rekod sendiri; pentadbir utk bilik)
+--    - menggunakan bcrypt (`gen_salt('bf', 10)`) untuk PIN ahli (tiada kata laluan teks biasa)
+--    - menyokong Admin Reset PIN (`gk_admin_reset_pin`) & Tukar PIN (`gk_change_my_pin`)
 --    - melindungi daripada brute-force (5 percubaan salah -> kunci 15 minit)
---    - menyokong Kunci Pendaftaran Bilik (`is_locked`), Tukar Kata Laluan Bilik,
---      Log Keluar Semua Peranti, dan had maksimum 30 ahli per bilik
+--    - menyokong Kunci Pendaftaran Bilik (`is_locked`) & had maksimum 30 ahli per bilik
 --    - menggunakan `SELECT ... FOR UPDATE` untuk elak double-claim juzuk tadarus
 -- =============================================================================
 
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.rooms (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   room_code text NOT NULL UNIQUE CHECK (room_code ~ '^[A-Z0-9]{4,16}$'),
   room_name text NOT NULL CHECK (char_length(room_name) BETWEEN 2 AND 40),
-  room_secret_hash text NOT NULL,
+  room_secret_hash text DEFAULT '',
   ramadhan_days integer NOT NULL DEFAULT 30 CHECK (ramadhan_days BETWEEN 1 AND 60),
   start_date date NOT NULL,
   tadarus_round integer NOT NULL DEFAULT 1 CHECK (tadarus_round >= 1),
@@ -33,8 +33,10 @@ CREATE TABLE IF NOT EXISTS public.rooms (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Sokong naik taraf selamat untuk pangkalan data sedia ada
+-- Naik taraf selamat untuk pangkalan data v1 sedia ada
 ALTER TABLE public.rooms ADD COLUMN IF NOT EXISTS is_locked boolean NOT NULL DEFAULT false;
+ALTER TABLE public.rooms ALTER COLUMN room_secret_hash DROP NOT NULL;
+ALTER TABLE public.rooms ALTER COLUMN room_secret_hash SET DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -123,6 +125,11 @@ REVOKE ALL ON TABLE public.reading_logs FROM anon, authenticated;
 REVOKE ALL ON TABLE public.tadarus_juzuk FROM anon, authenticated;
 REVOKE ALL ON TABLE public.room_auth_attempts FROM anon, authenticated;
 
+-- Buang tandatangan lama v1 jika ada
+DROP FUNCTION IF EXISTS public.gk_create_room(text, text, text, integer, date, text, text);
+DROP FUNCTION IF EXISTS public.gk_join_room(text, text, text, text);
+DROP FUNCTION IF EXISTS public.gk_rotate_room_secret(text, text);
+
 -- -----------------------------------------------------------------------------
 -- 3. Internal Helpers (TIDAK didedahkan kepada anon / authenticated)
 -- -----------------------------------------------------------------------------
@@ -203,14 +210,13 @@ REVOKE ALL ON FUNCTION public._gk_issue_session(uuid, uuid) FROM PUBLIC, anon, a
 REVOKE ALL ON FUNCTION public._gk_validate_session(text) FROM PUBLIC, anon, authenticated;
 
 -- -----------------------------------------------------------------------------
--- 4. Public RPCs (`gk_*`)
+-- 4. Public RPCs (14 fungsi `gk_*`)
 -- -----------------------------------------------------------------------------
 
--- 4.1 Buat bilik baru + admin + 30 baris tadarus
+-- 4.1 Cipta bilik baharu (gaya Google Meet — hanya Kod Bilik ringkas)
 CREATE OR REPLACE FUNCTION public.gk_create_room(
   p_room_name text,
   p_room_code text,
-  p_room_secret text,
   p_ramadhan_days integer,
   p_start_date date,
   p_creator_name text,
@@ -222,7 +228,7 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '\s+', '', 'g'));
+  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '[^A-Za-z0-9]', '', 'g'));
   v_name text := btrim(coalesce(p_room_name, ''));
   v_creator text := btrim(coalesce(p_creator_name, ''));
   v_room_id uuid;
@@ -230,13 +236,10 @@ DECLARE
   v_token text;
 BEGIN
   IF char_length(v_name) < 2 OR char_length(v_name) > 40 THEN
-    RAISE EXCEPTION 'Nama bilik mesti antara 2 hingga 40 aksara.';
+    RAISE EXCEPTION 'Nama kumpulan mesti antara 2 hingga 40 aksara.';
   END IF;
   IF v_code !~ '^[A-Z0-9]{4,16}$' THEN
-    RAISE EXCEPTION 'Kod bilik mesti 4-16 huruf/nombor tanpa ruang.';
-  END IF;
-  IF char_length(coalesce(p_room_secret, '')) < 4 OR char_length(p_room_secret) > 64 THEN
-    RAISE EXCEPTION 'Kata laluan bilik mesti sekurang-kurangnya 4 aksara.';
+    RAISE EXCEPTION 'Kod bilik mesti 4 hingga 16 huruf atau nombor.';
   END IF;
   IF p_ramadhan_days IS NULL OR p_ramadhan_days < 1 OR p_ramadhan_days > 60 THEN
     RAISE EXCEPTION 'Bilangan hari mesti antara 1 hingga 60.';
@@ -245,18 +248,18 @@ BEGIN
     RAISE EXCEPTION 'Tarikh mula wajib diisi.';
   END IF;
   IF char_length(v_creator) < 2 OR char_length(v_creator) > 24 THEN
-    RAISE EXCEPTION 'Nama ahli mesti antara 2 hingga 24 aksara.';
+    RAISE EXCEPTION 'Nama panggilan mesti antara 2 hingga 24 aksara.';
   END IF;
   IF coalesce(p_creator_pin, '') !~ '^[0-9]{4,6}$' THEN
     RAISE EXCEPTION 'PIN mesti 4 hingga 6 digit nombor.';
   END IF;
 
   IF EXISTS (SELECT 1 FROM public.rooms WHERE room_code = v_code) THEN
-    RAISE EXCEPTION 'Kod bilik ini sudah digunakan. Sila pilih kod lain.';
+    RAISE EXCEPTION 'Kod bilik ini sudah digunakan. Sila jana kod lain.';
   END IF;
 
   INSERT INTO public.rooms (room_code, room_name, room_secret_hash, ramadhan_days, start_date, tadarus_round, is_locked)
-  VALUES (v_code, v_name, crypt(p_room_secret, gen_salt('bf', 10)), p_ramadhan_days, p_start_date, 1, false)
+  VALUES (v_code, v_name, '', p_ramadhan_days, p_start_date, 1, false)
   RETURNING id INTO v_room_id;
 
   INSERT INTO public.members (room_id, display_name, pin_hash, role)
@@ -277,10 +280,9 @@ BEGIN
 END;
 $$;
 
--- 4.2 Sertai bilik (dilindungi lockout, is_locked & had maksimum 30 ahli)
+-- 4.2 Daftar ahli baharu (hanya Kod Bilik + Nama + PIN)
 CREATE OR REPLACE FUNCTION public.gk_join_room(
   p_room_code text,
-  p_room_secret text,
   p_display_name text,
   p_pin text
 )
@@ -290,7 +292,7 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '\s+', '', 'g'));
+  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '[^A-Za-z0-9]', '', 'g'));
   v_name text := btrim(coalesce(p_display_name, ''));
   v_room public.rooms%ROWTYPE;
   v_attempt public.room_auth_attempts%ROWTYPE;
@@ -303,7 +305,7 @@ BEGIN
     RAISE EXCEPTION 'Format kod bilik tidak sah.';
   END IF;
   IF char_length(v_name) < 2 OR char_length(v_name) > 24 THEN
-    RAISE EXCEPTION 'Nama mesti antara 2 hingga 24 aksara.';
+    RAISE EXCEPTION 'Nama panggilan mesti antara 2 hingga 24 aksara.';
   END IF;
   IF coalesce(p_pin, '') !~ '^[0-9]{4,6}$' THEN
     RAISE EXCEPTION 'PIN mesti 4 hingga 6 digit nombor.';
@@ -322,7 +324,7 @@ BEGIN
   WHERE room_code = v_code
   FOR UPDATE;
 
-  IF NOT FOUND OR crypt(coalesce(p_room_secret, ''), v_room.room_secret_hash) <> v_room.room_secret_hash THEN
+  IF NOT FOUND THEN
     INSERT INTO public.room_auth_attempts (room_code, failed_attempts, locked_until)
     VALUES (v_code, 1, NULL)
     ON CONFLICT (room_code) DO UPDATE
@@ -338,13 +340,13 @@ BEGIN
     RETURNING failed_attempts INTO v_fails;
 
     IF v_fails >= 5 THEN
-      RAISE EXCEPTION 'Terlalu banyak percubaan gagal. Bilik dikunci sementara selama 15 minit.';
+      RAISE EXCEPTION 'Terlalu banyak percubaan gagal. Cuba lagi selepas 15 minit.';
     END IF;
-    RAISE EXCEPTION 'Kod bilik atau kata laluan tidak tepat.';
+    RAISE EXCEPTION 'Kod bilik tidak ditemui. Sila semak semula kod bilik anda.';
   END IF;
 
   IF v_room.is_locked THEN
-    RAISE EXCEPTION 'Pendaftaran bilik ini telah dikunci oleh pentadbir.';
+    RAISE EXCEPTION 'Pendaftaran ahli baharu bagi bilik ini telah dikunci oleh pentadbir.';
   END IF;
 
   SELECT count(*) INTO v_member_count
@@ -361,7 +363,7 @@ BEGIN
     SELECT 1 FROM public.members
     WHERE room_id = v_room.id AND lower(display_name) = lower(v_name)
   ) THEN
-    RAISE EXCEPTION 'Nama "%" sudah ada dalam bilik ini. Guna tab Log Masuk jika itu akaun anda.', v_name;
+    RAISE EXCEPTION 'Nama "%" sudah berdaftar. Sila pilih "Log Masuk".', v_name;
   END IF;
 
   INSERT INTO public.members (room_id, display_name, pin_hash, role)
@@ -390,7 +392,7 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '\s+', '', 'g'));
+  v_code text := upper(regexp_replace(coalesce(p_room_code, ''), '[^A-Za-z0-9]', '', 'g'));
   v_name text := btrim(coalesce(p_display_name, ''));
   v_room public.rooms%ROWTYPE;
   v_member public.members%ROWTYPE;
@@ -451,7 +453,7 @@ BEGIN
 END;
 $$;
 
--- 4.4 Ambil state bilik yang disanitasi (tiada hash, tiada maklumat sulit)
+-- 4.4 Ambil state bilik yang disanitasi
 CREATE OR REPLACE FUNCTION public.gk_get_room_state(p_session_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -572,7 +574,7 @@ BEGIN
 END;
 $$;
 
--- 4.5 Kemas kini progress peribadi (hanya WHERE id = v_session.member_id)
+-- 4.5 Kemas kini progress peribadi
 CREATE OR REPLACE FUNCTION public.gk_update_progress(
   p_session_token text,
   p_current_page integer,
@@ -600,7 +602,7 @@ BEGIN
   SELECT * INTO v_session FROM public._gk_validate_session(p_session_token);
 
   IF jsonb_typeof(v_checklist) <> 'object' OR char_length(v_checklist::text) > 8192 THEN
-    RAISE EXCEPTION 'Format checklist solat tidak sah.';
+    RAISE EXCEPTION 'Format rekod solat tidak sah.';
   END IF;
 
   SELECT current_page INTO v_old_page
@@ -668,7 +670,7 @@ BEGIN
 
   IF p_action = 'claim' THEN
     IF v_row.status <> 'available' THEN
-      RAISE EXCEPTION 'Juzuk % sudah diambil oleh %.', p_juzuk_number, coalesce(v_row.claimed_by_name, 'ahli lain');
+      RAISE EXCEPTION 'Juzuk % sudah dipilih oleh %.', p_juzuk_number, coalesce(v_row.claimed_by_name, 'ahli lain');
     END IF;
     UPDATE public.tadarus_juzuk
     SET status = 'in_progress',
@@ -680,10 +682,10 @@ BEGIN
 
   ELSIF p_action = 'complete' THEN
     IF v_row.status = 'available' THEN
-      RAISE EXCEPTION 'Sila ambil juzuk ini dahulu sebelum menandakan selesai.';
+      RAISE EXCEPTION 'Sila pilih juzuk ini dahulu sebelum menandakan selesai.';
     END IF;
     IF v_row.claimed_by_member_id <> v_session.member_id AND v_session.role <> 'admin' THEN
-      RAISE EXCEPTION 'Hanya pengambil juzuk atau admin boleh menandakan selesai.';
+      RAISE EXCEPTION 'Hanya ahli yang memilih juzuk ini atau pentadbir boleh menandakan selesai.';
     END IF;
     UPDATE public.tadarus_juzuk
     SET status = 'completed',
@@ -695,7 +697,7 @@ BEGIN
       RETURN public.gk_get_room_state(p_session_token);
     END IF;
     IF v_row.claimed_by_member_id <> v_session.member_id AND v_session.role <> 'admin' THEN
-      RAISE EXCEPTION 'Hanya pengambil juzuk atau admin boleh melepaskan juzuk ini.';
+      RAISE EXCEPTION 'Hanya ahli yang memilih juzuk ini atau pentadbir boleh melepaskannya.';
     END IF;
     UPDATE public.tadarus_juzuk
     SET status = 'available',
@@ -710,7 +712,7 @@ BEGIN
 END;
 $$;
 
--- 4.7 Mula pusingan tadarus baru
+-- 4.7 Mula pusingan tadarus baharu
 CREATE OR REPLACE FUNCTION public.gk_new_tadarus_round(p_session_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -733,7 +735,7 @@ BEGIN
     AND status = 'completed';
 
   IF v_session.role <> 'admin' AND v_completed_count < 30 THEN
-    RAISE EXCEPTION 'Hanya admin boleh memulakan pusingan baru sebelum semua 30 juzuk selesai.';
+    RAISE EXCEPTION 'Hanya pentadbir boleh memulakan pusingan baharu sebelum semua 30 juzuk selesai.';
   END IF;
 
   v_new_round := v_round + 1;
@@ -750,7 +752,7 @@ BEGIN
 END;
 $$;
 
--- 4.8 Kemas kini tetapan bilik (Admin sahaja)
+-- 4.8 Kemas kini tetapan bilik (Pentadbir sahaja)
 CREATE OR REPLACE FUNCTION public.gk_update_room_settings(
   p_session_token text,
   p_room_name text,
@@ -768,10 +770,10 @@ DECLARE
 BEGIN
   SELECT * INTO v_session FROM public._gk_validate_session(p_session_token);
   IF v_session.role <> 'admin' THEN
-    RAISE EXCEPTION 'Hanya admin bilik boleh mengubah tetapan bilik.';
+    RAISE EXCEPTION 'Hanya pentadbir bilik boleh mengubah tetapan bilik.';
   END IF;
   IF char_length(v_name) < 2 OR char_length(v_name) > 40 THEN
-    RAISE EXCEPTION 'Nama bilik mesti antara 2 hingga 40 aksara.';
+    RAISE EXCEPTION 'Nama kumpulan mesti antara 2 hingga 40 aksara.';
   END IF;
   IF p_ramadhan_days IS NULL OR p_ramadhan_days < 1 OR p_ramadhan_days > 60 THEN
     RAISE EXCEPTION 'Bilangan hari mesti antara 1 hingga 60.';
@@ -790,7 +792,7 @@ BEGIN
 END;
 $$;
 
--- 4.9 Kunci / buka pendaftaran ahli baru (Admin sahaja)
+-- 4.9 Kunci / buka pendaftaran ahli baharu (Pentadbir sahaja)
 CREATE OR REPLACE FUNCTION public.gk_toggle_room_lock(
   p_session_token text,
   p_is_locked boolean
@@ -816,10 +818,10 @@ BEGIN
 END;
 $$;
 
--- 4.10 Tukar kata laluan bilik (Admin sahaja)
-CREATE OR REPLACE FUNCTION public.gk_rotate_room_secret(
+-- 4.10 Pentadbir set semula PIN ahli yang terlupa (jana PIN sementara 4-digit)
+CREATE OR REPLACE FUNCTION public.gk_admin_reset_pin(
   p_session_token text,
-  p_new_secret text
+  p_target_member_id uuid
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -828,28 +830,89 @@ SET search_path = public, extensions
 AS $$
 DECLARE
   v_session record;
-  v_room_code text;
+  v_target_name text;
+  v_rand_bytes bytea;
+  v_rand_num integer;
+  v_temp_pin text;
 BEGIN
   SELECT * INTO v_session FROM public._gk_validate_session(p_session_token);
   IF v_session.role <> 'admin' THEN
-    RAISE EXCEPTION 'Hanya pentadbir bilik boleh menukar kata laluan bilik.';
+    RAISE EXCEPTION 'Hanya pentadbir bilik boleh menetapkan semula PIN ahli.';
   END IF;
-  IF char_length(coalesce(p_new_secret, '')) < 4 OR char_length(p_new_secret) > 64 THEN
-    RAISE EXCEPTION 'Kata laluan bilik baharu mesti antara 4 hingga 64 aksara.';
+  IF p_target_member_id = v_session.member_id THEN
+    RAISE EXCEPTION 'Gunakan menu Tukar PIN untuk menukar PIN anda sendiri.';
   END IF;
 
-  UPDATE public.rooms
-  SET room_secret_hash = crypt(p_new_secret, gen_salt('bf', 10))
-  WHERE id = v_session.room_id
-  RETURNING room_code INTO v_room_code;
+  SELECT display_name INTO v_target_name
+  FROM public.members
+  WHERE id = p_target_member_id AND room_id = v_session.room_id
+  FOR UPDATE;
 
-  DELETE FROM public.room_auth_attempts WHERE room_code = v_room_code;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Ahli tidak ditemui dalam bilik ini.';
+  END IF;
+
+  v_rand_bytes := gen_random_bytes(2);
+  v_rand_num := (get_byte(v_rand_bytes, 0) * 256 + get_byte(v_rand_bytes, 1)) % 10000;
+  v_temp_pin := lpad(v_rand_num::text, 4, '0');
+
+  UPDATE public.members
+  SET pin_hash = crypt(v_temp_pin, gen_salt('bf', 10)),
+      failed_login_attempts = 0,
+      locked_until = NULL
+  WHERE id = p_target_member_id;
+
+  -- Batalkan sesi lama ahli supaya masuk semula dengan PIN sementara
+  UPDATE public.member_sessions
+  SET revoked_at = now()
+  WHERE member_id = p_target_member_id AND revoked_at IS NULL;
+
+  RETURN jsonb_build_object(
+    'temp_pin', v_temp_pin,
+    'display_name', v_target_name
+  );
+END;
+$$;
+
+-- 4.11 Tukar PIN sendiri
+CREATE OR REPLACE FUNCTION public.gk_change_my_pin(
+  p_session_token text,
+  p_old_pin text,
+  p_new_pin text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_session record;
+  v_pin_hash text;
+BEGIN
+  SELECT * INTO v_session FROM public._gk_validate_session(p_session_token);
+
+  IF coalesce(p_new_pin, '') !~ '^[0-9]{4,6}$' THEN
+    RAISE EXCEPTION 'PIN baharu mesti 4 hingga 6 digit nombor.';
+  END IF;
+
+  SELECT pin_hash INTO v_pin_hash
+  FROM public.members
+  WHERE id = v_session.member_id
+  FOR UPDATE;
+
+  IF crypt(coalesce(p_old_pin, ''), v_pin_hash) <> v_pin_hash THEN
+    RAISE EXCEPTION 'PIN semasa tidak tepat.';
+  END IF;
+
+  UPDATE public.members
+  SET pin_hash = crypt(p_new_pin, gen_salt('bf', 10))
+  WHERE id = v_session.member_id;
 
   RETURN jsonb_build_object('ok', true);
 END;
 $$;
 
--- 4.11 Buang ahli (Admin sahaja, tidak boleh buang diri sendiri)
+-- 4.12 Keluarkan ahli (Pentadbir sahaja)
 CREATE OR REPLACE FUNCTION public.gk_remove_member(
   p_session_token text,
   p_target_member_id uuid
@@ -865,10 +928,10 @@ DECLARE
 BEGIN
   SELECT * INTO v_session FROM public._gk_validate_session(p_session_token);
   IF v_session.role <> 'admin' THEN
-    RAISE EXCEPTION 'Hanya admin bilik boleh membuang ahli.';
+    RAISE EXCEPTION 'Hanya pentadbir bilik boleh mengeluarkan ahli.';
   END IF;
   IF p_target_member_id = v_session.member_id THEN
-    RAISE EXCEPTION 'Admin tidak boleh membuang diri sendiri.';
+    RAISE EXCEPTION 'Pentadbir tidak boleh mengeluarkan diri sendiri.';
   END IF;
 
   IF NOT EXISTS (
@@ -901,7 +964,7 @@ BEGIN
 END;
 $$;
 
--- 4.12 Log keluar peranti semasa (tarik balik token sesi)
+-- 4.13 Log keluar peranti semasa
 CREATE OR REPLACE FUNCTION public.gk_logout(p_session_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -918,7 +981,7 @@ BEGIN
 END;
 $$;
 
--- 4.13 Log keluar SEMUA peranti bagi ahli ini
+-- 4.14 Log keluar semua peranti
 CREATE OR REPLACE FUNCTION public.gk_logout_all(p_session_token text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -940,11 +1003,11 @@ END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 5. Kebenaran Execute — Hanya 13 RPC `gk_*` dibuka kepada `anon` / `authenticated`
+-- 5. Kebenaran Execute — Hanya 14 RPC `gk_*` dibuka kepada `anon` / `authenticated`
 -- -----------------------------------------------------------------------------
 
-GRANT EXECUTE ON FUNCTION public.gk_create_room(text, text, text, integer, date, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.gk_join_room(text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gk_create_room(text, text, integer, date, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gk_join_room(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_login_member(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_get_room_state(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_update_progress(text, integer, integer, jsonb, text, boolean, integer) TO anon, authenticated;
@@ -952,7 +1015,8 @@ GRANT EXECUTE ON FUNCTION public.gk_tadarus_action(text, integer, text) TO anon,
 GRANT EXECUTE ON FUNCTION public.gk_new_tadarus_round(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_update_room_settings(text, text, integer, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_toggle_room_lock(text, boolean) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.gk_rotate_room_secret(text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gk_admin_reset_pin(text, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gk_change_my_pin(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_remove_member(text, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_logout(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_logout_all(text) TO anon, authenticated;
