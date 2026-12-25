@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gengkhatam-v10';
-const STATIC_ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const CACHE_NAME = 'gengkhatam-v11';
+const STATIC_ASSETS = ['./', './index.html', './manifest.json', './bg/courtyard-light.webp', './bg/courtyard-dark.webp', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -54,7 +54,12 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        if (response.ok && (url.pathname.includes('/assets/') || url.pathname.includes('/icons/'))) {
+        if (
+          response.ok &&
+          (url.pathname.includes('/assets/') ||
+            url.pathname.includes('/icons/') ||
+            url.pathname.includes('/bg/'))
+        ) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }

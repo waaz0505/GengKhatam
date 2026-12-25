@@ -103,6 +103,10 @@ export default function App() {
   const roomStateRef = useRef<RoomState | null>(null);
   const syncInFlightRef = useRef(false);
   const offlineNotifiedRef = useRef(false);
+  const progressFlushTimerRef = useRef<number | null>(null);
+  const progressFlushInFlightRef = useRef(false);
+  const progressRevisionRef = useRef(0);
+  const pendingBookmarkToastRef = useRef(false);
 
   useEffect(() => {
     roomStateRef.current = roomState;
@@ -175,6 +179,9 @@ export default function App() {
   const syncState = useCallback(
     async (activeSession: StoredSession, silent = false) => {
       if (syncInFlightRef.current) return;
+      if (silent && (progressFlushInFlightRef.current || progressFlushTimerRef.current !== null)) {
+        return;
+      }
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
         setLoading(false);
@@ -402,6 +409,118 @@ export default function App() {
     setSession(nextSession);
   }
 
+  const flushPendingProgress = useCallback(
+    async (activeSession: StoredSession) => {
+      if (progressFlushInFlightRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsOnline(false);
+        const q = loadOfflineQueue(activeSession.roomCode);
+        setPendingCount(countPendingItems(q));
+        return;
+      }
+      if (syncInFlightRef.current) {
+        if (progressFlushTimerRef.current !== null) {
+          window.clearTimeout(progressFlushTimerRef.current);
+        }
+        progressFlushTimerRef.current = window.setTimeout(() => {
+          progressFlushTimerRef.current = null;
+          void flushPendingProgress(activeSession);
+        }, 300);
+        return;
+      }
+
+      progressFlushInFlightRef.current = true;
+      try {
+        while (true) {
+          const sentRevision = progressRevisionRef.current;
+          const queue = loadOfflineQueue(activeSession.roomCode);
+          const payloadToSend = queue?.pendingProgress;
+          if (!payloadToSend) break;
+
+          try {
+            const updated = await updateMyProgress(activeSession, payloadToSend);
+            setIsOnline(true);
+            offlineNotifiedRef.current = false;
+            saveCachedRoomState(updated);
+
+            if (progressRevisionRef.current === sentRevision) {
+              const qAfter = loadOfflineQueue(activeSession.roomCode);
+              if (qAfter && qAfter.pendingProgress?.updatedAt === payloadToSend.updatedAt) {
+                qAfter.pendingProgress = null;
+                saveOfflineQueue(qAfter);
+              }
+              const remaining = loadOfflineQueue(activeSession.roomCode);
+              const nextState = applyPendingQueueToState(updated, remaining);
+              roomStateRef.current = nextState;
+              setRoomState(nextState);
+              setPendingCount(countPendingItems(remaining));
+
+              if (pendingBookmarkToastRef.current) {
+                pendingBookmarkToastRef.current = false;
+                showToast(t.toasts.bookmarkSaved);
+              }
+              break;
+            }
+            // Newer tap arrived while in-flight: keep optimistic UI and flush latest revision
+          } catch (err) {
+            if (isLikelyNetworkError(err)) {
+              setIsOnline(false);
+              const qErr = loadOfflineQueue(activeSession.roomCode);
+              setPendingCount(countPendingItems(qErr));
+              if (!offlineNotifiedRef.current || pendingBookmarkToastRef.current) {
+                offlineNotifiedRef.current = true;
+                pendingBookmarkToastRef.current = false;
+                showToast(t.toasts.savedOffline);
+              }
+              break;
+            }
+            const msg = err instanceof Error ? err.message : t.toasts.errSaveProgress;
+            if (msg.includes('Sesi')) {
+              clearStoredSession();
+              clearOfflineData();
+              setSession(null);
+              setRoomState(null);
+              setPendingCount(0);
+              break;
+            }
+            const qAfter = loadOfflineQueue(activeSession.roomCode);
+            if (qAfter && qAfter.pendingProgress?.updatedAt === payloadToSend.updatedAt) {
+              qAfter.pendingProgress = null;
+              saveOfflineQueue(qAfter);
+              setPendingCount(countPendingItems(qAfter));
+            }
+            pendingBookmarkToastRef.current = false;
+            showToast(msg);
+            void syncState(activeSession, true);
+            break;
+          }
+        }
+      } finally {
+        progressFlushInFlightRef.current = false;
+      }
+    },
+    [showToast, syncState, t.toasts]
+  );
+
+  useEffect(() => {
+    if (!session) return;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && progressFlushTimerRef.current !== null) {
+        window.clearTimeout(progressFlushTimerRef.current);
+        progressFlushTimerRef.current = null;
+        void flushPendingProgress(session);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      if (progressFlushTimerRef.current !== null) {
+        window.clearTimeout(progressFlushTimerRef.current);
+        progressFlushTimerRef.current = null;
+      }
+    };
+  }, [session, flushPendingProgress]);
+
   async function handleSaveProgress(payload: {
     currentPage: number;
     targetKhatam: number;
@@ -438,8 +557,14 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
 
+    progressRevisionRef.current += 1;
+    if (bookmarkChanged) {
+      pendingBookmarkToastRef.current = true;
+    }
+
+    let nextQueue: OfflineQueue | null = null;
     if (current) {
-      const nextQueue: OfflineQueue = loadOfflineQueue(session.roomCode) ?? {
+      nextQueue = loadOfflineQueue(session.roomCode) ?? {
         roomCode: session.roomCode,
         memberId: current.me.id,
         pendingProgress: null,
@@ -447,72 +572,32 @@ export default function App() {
       };
       nextQueue.pendingProgress = pendingPayload;
       saveOfflineQueue(nextQueue);
-      setPendingCount(countPendingItems(nextQueue));
 
       const optimistic = applyOptimisticProgress(current, pendingPayload);
+      roomStateRef.current = optimistic;
       setRoomState(optimistic);
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsOnline(false);
+      setPendingCount(countPendingItems(nextQueue));
       if (!offlineNotifiedRef.current || bookmarkChanged) {
         offlineNotifiedRef.current = true;
+        pendingBookmarkToastRef.current = false;
         showToast(t.toasts.savedOffline);
       }
       return;
     }
 
-    setBusy(true);
-    try {
-      const updated = await updateMyProgress(session, {
-        ...payload,
-        solatChecklist: prunedChecklist,
-        udzurStartDate: resolvedUdzurStart,
-        udzurEndDate: resolvedUdzurEnd,
-      });
-      setIsOnline(true);
-      offlineNotifiedRef.current = false;
-      saveCachedRoomState(updated);
-
-      const qAfter = loadOfflineQueue(session.roomCode);
-      if (qAfter && qAfter.pendingProgress?.updatedAt === pendingPayload.updatedAt) {
-        qAfter.pendingProgress = null;
-        saveOfflineQueue(qAfter);
-      }
-      const remaining = loadOfflineQueue(session.roomCode);
-      setRoomState(applyPendingQueueToState(updated, remaining));
-      setPendingCount(countPendingItems(remaining));
-
-      if (bookmarkChanged) showToast(t.toasts.bookmarkSaved);
-    } catch (err) {
-      if (isLikelyNetworkError(err)) {
-        setIsOnline(false);
-        if (!offlineNotifiedRef.current || bookmarkChanged) {
-          offlineNotifiedRef.current = true;
-          showToast(t.toasts.savedOffline);
-        }
-        return;
-      }
-      const msg = err instanceof Error ? err.message : t.toasts.errSaveProgress;
-      if (msg.includes('Sesi')) {
-        clearStoredSession();
-        clearOfflineData();
-        setSession(null);
-        setRoomState(null);
-        setPendingCount(0);
-        return;
-      }
-      const qAfter = loadOfflineQueue(session.roomCode);
-      if (qAfter && qAfter.pendingProgress?.updatedAt === pendingPayload.updatedAt) {
-        qAfter.pendingProgress = null;
-        saveOfflineQueue(qAfter);
-        setPendingCount(countPendingItems(qAfter));
-      }
-      showToast(msg);
-      void syncState(session, true);
-    } finally {
-      setBusy(false);
+    if (progressFlushTimerRef.current !== null) {
+      window.clearTimeout(progressFlushTimerRef.current);
+      progressFlushTimerRef.current = null;
     }
+    const delayMs = bookmarkChanged ? 0 : 260;
+    progressFlushTimerRef.current = window.setTimeout(() => {
+      progressFlushTimerRef.current = null;
+      void flushPendingProgress(session);
+    }, delayMs);
   }
 
   async function handleTadarusAction(juzukNumber: number, action: TadarusAction) {
