@@ -397,8 +397,8 @@ export default function SettingsTab({
                   className="w-full min-h-[46px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-input)]"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-5 gap-3">
+                <div className="col-span-3 min-w-0">
                   <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
                     {ts.startDateLabel}
                   </label>
@@ -407,10 +407,10 @@ export default function SettingsTab({
                     required
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full min-h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)]"
+                    className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
                   />
                 </div>
-                <div>
+                <div className="col-span-2 min-w-0">
                   <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1">
                     {ts.daysLabel}
                   </label>
@@ -423,7 +423,7 @@ export default function SettingsTab({
                     onChange={(e) =>
                       setRamadhanDays(Math.max(1, Math.min(60, Number(e.target.value) || 30)))
                     }
-                    className="w-full min-h-[46px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-input)]"
+                    className="w-full min-w-0 h-[46px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] tabular-nums"
                   />
                 </div>
               </div>
@@ -574,7 +574,7 @@ export default function SettingsTab({
               {ts.calendarDesc}
             </p>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1">
                   {ts.morningLabel}
                 </label>
@@ -582,10 +582,10 @@ export default function SettingsTab({
                   type="time"
                   value={morningTime}
                   onChange={(e) => setMorningTime(e.target.value)}
-                  className="w-full min-h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)]"
+                  className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[12px] font-semibold text-[var(--text-secondary)] mb-1">
                   {ts.nightLabel}
                 </label>
@@ -593,7 +593,7 @@ export default function SettingsTab({
                   type="time"
                   value={nightTime}
                   onChange={(e) => setNightTime(e.target.value)}
-                  className="w-full min-h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)]"
+                  className="w-full min-w-0 max-w-full h-[46px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] appearance-none"
                 />
               </div>
             </div>

@@ -349,4 +349,74 @@ assert.deepEqual(
   { mode: 'native_new_tab', href: targetMushaf }
 );
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK & BILINGUAL CHECKS PASSED!');
+// 12. Liquid Glass BottomNav Physics
+const physSourcePath = path.resolve('src/lib/liquidNavPhysics.ts');
+const physTsCode = fs.readFileSync(physSourcePath, 'utf8');
+const { outputText: physOutputText } = ts.transpileModule(physTsCode, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+});
+const physDataUrl = `data:text/javascript;base64,${Buffer.from(physOutputText, 'utf8').toString('base64')}`;
+const phys = await import(physDataUrl);
+
+// 4 tabs across 400px track -> slotWidth = 100px, maxX = 300px
+const leftCenter = phys.computeLiquidDragTarget({
+  clientX: 50,
+  trackLeft: 0,
+  trackWidth: 400,
+  tabCount: 4,
+});
+assert.equal(leftCenter.previewIndex, 0);
+assert.equal(leftCenter.x, 0);
+
+const midSlot = phys.computeLiquidDragTarget({
+  clientX: 250,
+  trackLeft: 0,
+  trackWidth: 400,
+  tabCount: 4,
+});
+assert.equal(midSlot.previewIndex, 2);
+assert.equal(midSlot.x, 200);
+
+const rightCenter = phys.computeLiquidDragTarget({
+  clientX: 350,
+  trackLeft: 0,
+  trackWidth: 400,
+  tabCount: 4,
+});
+assert.equal(rightCenter.previewIndex, 3);
+assert.equal(rightCenter.x, 300);
+
+const overLeft = phys.computeLiquidDragTarget({
+  clientX: -500,
+  trackLeft: 0,
+  trackWidth: 400,
+  tabCount: 4,
+});
+assert.equal(overLeft.previewIndex, 0);
+assert.ok(overLeft.x < 0 && overLeft.x >= -14.001, `Expected soft left overpull, got ${overLeft.x}`);
+
+const overRight = phys.computeLiquidDragTarget({
+  clientX: 1200,
+  trackLeft: 0,
+  trackWidth: 400,
+  tabCount: 4,
+});
+assert.equal(overRight.previewIndex, 3);
+assert.ok(overRight.x > 300 && overRight.x <= 314.001, `Expected soft right overpull, got ${overRight.x}`);
+
+assert.equal(phys.resolveTabIndexFromClientX(-40, 0, 400, 4), 0);
+assert.equal(phys.resolveTabIndexFromClientX(10, 0, 400, 4), 0);
+assert.equal(phys.resolveTabIndexFromClientX(150, 0, 400, 4), 1);
+assert.equal(phys.resolveTabIndexFromClientX(299, 0, 400, 4), 2);
+assert.equal(phys.resolveTabIndexFromClientX(310, 0, 400, 4), 3);
+assert.equal(phys.resolveTabIndexFromClientX(999, 0, 400, 4), 3);
+
+assert.deepEqual(phys.computeLiquidScale(0, 0), { scaleX: 1, scaleY: 1 });
+const activeScale = phys.computeLiquidScale(1, 20);
+assert.ok(activeScale.scaleX > 1.1, `Expected magnified scaleX > 1.1, got ${activeScale.scaleX}`);
+assert.ok(activeScale.scaleY > 1.15, `Expected magnified scaleY > 1.15, got ${activeScale.scaleY}`);
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS & BILINGUAL CHECKS PASSED!');

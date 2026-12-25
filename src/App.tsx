@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
 import AuthScreen from './components/AuthScreen';
 import BottomNav from './components/BottomNav';
@@ -76,6 +76,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [supabaseRefreshKey, setSupabaseRefreshKey] = useState(0);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   const t = TRANSLATIONS[lang];
 
@@ -116,6 +117,30 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // Clear stuck iOS Safari/PWA viewport scroll offset after keyboard or date picker closes
+  useEffect(() => {
+    const resetWindowScroll = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+    const onResize = () => {
+      if (window.visualViewport && window.visualViewport.height >= window.innerHeight - 20) {
+        resetWindowScroll();
+      }
+    };
+    window.addEventListener('focusout', resetWindowScroll);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('focusout', resetWindowScroll);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    mainScrollRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   const syncState = useCallback(
     async (activeSession: StoredSession, silent = false) => {
@@ -335,7 +360,10 @@ export default function App() {
 
   if (!session) {
     return (
-      <div className="min-h-[100dvh] islamic-pattern-bg">
+      <div
+        className="fixed inset-0 h-[100dvh] w-full overflow-y-auto overscroll-y-contain islamic-pattern-bg"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         <AuthScreen
           lang={lang}
           theme={theme}
@@ -366,7 +394,7 @@ export default function App() {
 
   if (loading || !roomState) {
     return (
-      <div className="min-h-[100dvh] islamic-pattern-bg flex items-center justify-center px-4">
+      <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden islamic-pattern-bg flex items-center justify-center px-4">
         <div className="mushaf-card rounded-3xl px-8 py-6 text-center">
           <div className="w-9 h-9 mx-auto rounded-full border-2 border-[var(--border)] border-t-[var(--accent)] animate-spin mb-3" />
           <p className="text-[14px] font-medium text-[var(--text-primary)]">{t.loading}</p>
@@ -384,10 +412,10 @@ export default function App() {
   ).length;
 
   return (
-    <div className="min-h-[100dvh] islamic-pattern-bg flex justify-center">
-      <div className="w-full max-w-[440px] min-h-[100dvh] relative">
+    <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden islamic-pattern-bg flex justify-center">
+      <div className="w-full max-w-[440px] h-full flex flex-col relative overflow-hidden">
         {/* Clean Header */}
-        <header className="sticky top-0 z-20 bg-[var(--bg-page)]/92 backdrop-blur-md border-b border-[var(--border)] safe-top">
+        <header className="shrink-0 z-20 bg-[var(--bg-page)]/92 backdrop-blur-md border-b border-[var(--border)] safe-top">
           <div className="px-4 h-[60px] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h1 className="font-serif-display text-[20px] font-semibold text-[var(--text-primary)] truncate leading-tight">
@@ -432,7 +460,11 @@ export default function App() {
         </header>
 
         {/* Main Content */}
-        <main className="px-4 pt-4 pb-32">
+        <main
+          ref={mainScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-4 main-scroll-pad"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {activeTab === 'khatam' && (
             <KhatamTab
               lang={lang}
@@ -513,7 +545,10 @@ export default function App() {
 
         {/* Toast */}
         {toast && (
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-[380px] w-[calc(100%-32px)] bg-[#142422] text-[#F4F0E6] border border-[#DFB868]/30 text-[13px] font-medium px-4 py-3 rounded-2xl shadow-xl text-center">
+          <div
+            className="absolute left-1/2 -translate-x-1/2 z-40 max-w-[380px] w-[calc(100%-32px)] bg-[#142422] text-[#F4F0E6] border border-[#DFB868]/30 text-[13px] font-medium px-4 py-3 rounded-2xl shadow-xl text-center pointer-events-none"
+            style={{ bottom: 'calc(92px + env(safe-area-inset-bottom, 0px))' }}
+          >
             {toast}
           </div>
         )}

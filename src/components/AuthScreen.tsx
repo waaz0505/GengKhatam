@@ -299,8 +299,8 @@ export default function AuthScreen({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-5 gap-3">
+                <div className="col-span-3 min-w-0">
                   <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
                     {ta.startDateLabel}
                   </label>
@@ -309,10 +309,10 @@ export default function AuthScreen({
                     required
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full min-h-[48px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)]"
+                    className="w-full min-w-0 max-w-full h-[48px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)] appearance-none"
                   />
                 </div>
-                <div>
+                <div className="col-span-2 min-w-0">
                   <label className="block text-[13px] font-semibold text-[var(--text-secondary)] mb-1.5">
                     {ta.daysLabel}
                   </label>
@@ -325,7 +325,7 @@ export default function AuthScreen({
                     onChange={(e) =>
                       setRamadhanDays(Math.max(1, Math.min(60, Number(e.target.value) || 30)))
                     }
-                    className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)]"
+                    className="w-full min-w-0 h-[48px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] text-[var(--text-primary)] tabular-nums"
                   />
                 </div>
               </div>
