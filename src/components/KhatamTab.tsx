@@ -4,10 +4,10 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  ChevronLeft,
   ChevronRight,
   Download,
   Flame,
-  Minus,
   Moon,
   Plus,
   RotateCcw,
@@ -17,17 +17,26 @@ import {
   X,
 } from 'lucide-react';
 import {
+  MAX_UDZUR_DAYS,
   SURAH_LIST,
   TOTAL_MUSHAF_PAGES,
+  addDaysToDateKey,
   buildIstiqamahGrid,
   calculatePacing,
   calculateWeekendPlan,
   clampPage,
+  computeEndUdzurEarly,
+  computeExtendUdzurByOneDay,
+  countInclusiveDays,
   estimateReadingMinutes,
+  formatShortDateLabel,
+  getEffectiveUdzurDays,
   getJuzukFromPage,
   getQuranComPageUrl,
   getSurahFromPage,
   getTodayDateKey,
+  isDateInUdzurRange,
+  isMemberUdzurToday,
 } from '../data/quranData';
 import { TRANSLATIONS, loadGuideSeen, saveGuideSeen, type Lang } from '../i18n/translations';
 import { handleExternalLinkClick } from '../lib/externalLink';
@@ -59,6 +68,8 @@ interface KhatamTabProps {
     bookmarkNote: string;
     isUdzur: boolean;
     udzurDays: number;
+    udzurStartDate?: string | null;
+    udzurEndDate?: string | null;
   }) => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -85,12 +96,20 @@ export default function KhatamTab({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [istiqamahOpen, setIstiqamahOpen] = useState(false);
   const [bookmarkOpen, setBookmarkOpen] = useState(false);
+  const [udzurOpen, setUdzurOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   const [pickerPage, setPickerPage] = useState(String(me.current_page));
   const [pickerSurah, setPickerSurah] = useState(String(getSurahFromPage(me.current_page).number));
   const [bookmarkDraft, setBookmarkDraft] = useState(me.bookmark_note);
+  const [draftUdzurStart, setDraftUdzurStart] = useState<string | null>(me.udzur_start_date);
+  const [draftUdzurEnd, setDraftUdzurEnd] = useState<string | null>(me.udzur_end_date);
+  const [udzurCappedNotice, setUdzurCappedNotice] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -101,14 +120,19 @@ export default function KhatamTab({
   const todaySolat = me.solat_checklist[todayKey] ?? {};
   const currentJuzuk = getJuzukFromPage(me.current_page);
   const currentSurah = getSurahFromPage(me.current_page);
+  const isUdzurToday = isMemberUdzurToday(me);
+  const effectiveUdzurDays = getEffectiveUdzurDays(me, room.start_date, room.ramadhan_days);
+  const hasSavedUdzurRange = Boolean(me.udzur_start_date && me.udzur_end_date);
 
   const pacing = calculatePacing({
     currentPage: me.current_page,
     targetKhatam: me.target_khatam,
     startDate: room.start_date,
     ramadhanDays: room.ramadhan_days,
-    isUdzur: me.is_udzur,
+    isUdzur: isUdzurToday,
     udzurDays: me.udzur_days,
+    udzurStartDate: me.udzur_start_date,
+    udzurEndDate: me.udzur_end_date,
     lang,
   });
 
@@ -117,6 +141,9 @@ export default function KhatamTab({
     startDate: room.start_date,
     ramadhanDays: room.ramadhan_days,
     strategy: paceStrategy,
+    udzurDays: effectiveUdzurDays,
+    udzurStartDate: me.udzur_start_date,
+    udzurEndDate: me.udzur_end_date,
   });
 
   const istiqamah = buildIstiqamahGrid({
@@ -124,15 +151,18 @@ export default function KhatamTab({
     ramadhanDays: room.ramadhan_days,
     loggedDates,
     solatChecklist: me.solat_checklist,
-    isUdzurToday: me.is_udzur,
+    isUdzurToday,
+    udzurStartDate: me.udzur_start_date,
+    udzurEndDate: me.udzur_end_date,
   });
 
-  const todayTargetPages = pacing.status === 'completed' ? 0 : weekendPlan.todayTarget;
+  const resumeTargetPages = pacing.status === 'completed' ? 0 : weekendPlan.todayTarget;
+  const todayTargetPages = pacing.status === 'completed' || isUdzurToday ? 0 : weekendPlan.todayTarget;
   const todayTotalMinutes = estimateReadingMinutes(todayTargetPages, readingSpeed);
   const perSolatPages = todayTargetPages === 0 ? 0 : Math.ceil(todayTargetPages / 5);
   const perSolatMinutes = estimateReadingMinutes(perSolatPages, readingSpeed);
-  const isBehind = !pacing.isPreRamadhan && !me.is_udzur && pacing.deltaPages < -4;
-  const isAhead = !pacing.isPreRamadhan && !me.is_udzur && pacing.deltaPages >= 10;
+  const isBehind = !pacing.isPreRamadhan && !isUdzurToday && pacing.deltaPages < -4;
+  const isAhead = !pacing.isPreRamadhan && !isUdzurToday && pacing.deltaPages >= 10;
   const doneSolatCount = SOLAT_KEYS.filter((k) => Boolean(todaySolat[k])).length;
   const mushafUrl = getQuranComPageUrl(me.current_page);
 
@@ -160,16 +190,147 @@ export default function KhatamTab({
       bookmarkNote: string;
       isUdzur: boolean;
       udzurDays: number;
+      udzurStartDate: string | null;
+      udzurEndDate: string | null;
     }>
   ) {
+    let nextIsUdzur = patch.isUdzur ?? me.is_udzur;
+    let nextUdzurDays = patch.udzurDays ?? me.udzur_days;
+    let nextUdzurStart =
+      patch.udzurStartDate !== undefined ? patch.udzurStartDate : me.udzur_start_date;
+    let nextUdzurEnd =
+      patch.udzurEndDate !== undefined ? patch.udzurEndDate : me.udzur_end_date;
+
+    // Jika ahli menyambung bacaan lebih awal semasa dalam julat rehat, potong tarikh tamat secara automatik
+    const resumingEarly =
+      patch.currentPage !== undefined &&
+      patch.currentPage > me.current_page &&
+      isUdzurToday &&
+      patch.udzurStartDate === undefined &&
+      patch.isUdzur === undefined;
+
+    let earlyEndedDays: number | null = null;
+    if (resumingEarly) {
+      if (me.udzur_start_date && me.udzur_end_date) {
+        const early = computeEndUdzurEarly(me.udzur_start_date, me.udzur_end_date);
+        nextIsUdzur = early.isUdzur;
+        nextUdzurDays = early.udzurDays;
+        nextUdzurStart = early.udzurStartDate;
+        nextUdzurEnd = early.udzurEndDate;
+        earlyEndedDays = early.udzurDays;
+      } else {
+        nextIsUdzur = false;
+      }
+    }
+
     await onSaveProgress({
       currentPage: patch.currentPage ?? me.current_page,
       targetKhatam: patch.targetKhatam ?? me.target_khatam,
       solatChecklist: patch.solatChecklist ?? me.solat_checklist,
       bookmarkNote: patch.bookmarkNote ?? me.bookmark_note,
-      isUdzur: patch.isUdzur ?? me.is_udzur,
-      udzurDays: patch.udzurDays ?? me.udzur_days,
+      isUdzur: nextIsUdzur,
+      udzurDays: nextUdzurDays,
+      udzurStartDate: nextUdzurStart,
+      udzurEndDate: nextUdzurEnd,
     });
+
+    if (earlyEndedDays !== null) {
+      onToast(tk.udzurEndedEarlyToast(earlyEndedDays));
+    }
+  }
+
+  function openUdzurModal() {
+    const start = me.udzur_start_date;
+    const end = me.udzur_end_date;
+    setDraftUdzurStart(start);
+    setDraftUdzurEnd(end);
+    setUdzurCappedNotice(false);
+    const anchor = start ?? todayKey;
+    const [ay, am] = anchor.split('-').map(Number);
+    setCalendarMonth({ year: ay || new Date().getFullYear(), month: (am || 1) - 1 });
+    setUdzurOpen(true);
+  }
+
+  function handleCalendarDayTap(dayKey: string) {
+    setUdzurCappedNotice(false);
+    if (!draftUdzurStart || (draftUdzurStart && draftUdzurEnd && draftUdzurStart !== draftUdzurEnd)) {
+      setDraftUdzurStart(dayKey);
+      setDraftUdzurEnd(dayKey);
+      return;
+    }
+
+    const start = dayKey < draftUdzurStart ? dayKey : draftUdzurStart;
+    let end = dayKey < draftUdzurStart ? draftUdzurStart : dayKey;
+    if (countInclusiveDays(start, end) > MAX_UDZUR_DAYS) {
+      end = addDaysToDateKey(start, MAX_UDZUR_DAYS - 1);
+      setUdzurCappedNotice(true);
+    }
+    setDraftUdzurStart(start);
+    setDraftUdzurEnd(end);
+  }
+
+  async function handleSaveUdzurRange() {
+    if (!draftUdzurStart) {
+      setUdzurOpen(false);
+      return;
+    }
+    const finalEnd = draftUdzurEnd ?? draftUdzurStart;
+    const totalDays = countInclusiveDays(draftUdzurStart, finalEnd);
+    const activeNow = isDateInUdzurRange(todayKey, draftUdzurStart, finalEnd);
+    setUdzurOpen(false);
+    await savePatch({
+      isUdzur: activeNow,
+      udzurDays: totalDays,
+      udzurStartDate: draftUdzurStart,
+      udzurEndDate: finalEnd,
+    });
+    onToast(tk.udzurSavedToast);
+  }
+
+  async function handleEndUdzurEarly() {
+    setUdzurOpen(false);
+    if (me.udzur_start_date && me.udzur_end_date) {
+      const early = computeEndUdzurEarly(me.udzur_start_date, me.udzur_end_date);
+      await savePatch(early);
+      onToast(tk.udzurEndedEarlyToast(early.udzurDays));
+      return;
+    }
+    await savePatch({
+      isUdzur: false,
+      udzurDays: me.udzur_days,
+      udzurStartDate: null,
+      udzurEndDate: null,
+    });
+    onToast(tk.udzurEndedEarlyToast(me.udzur_days));
+  }
+
+  async function handleExtendUdzurOneDay() {
+    const ext = computeExtendUdzurByOneDay(
+      draftUdzurStart ?? me.udzur_start_date,
+      draftUdzurEnd ?? me.udzur_end_date
+    );
+    if (!ext) {
+      setUdzurCappedNotice(true);
+      return;
+    }
+    setDraftUdzurStart(ext.udzurStartDate);
+    setDraftUdzurEnd(ext.udzurEndDate);
+    setUdzurOpen(false);
+    await savePatch(ext);
+    onToast(tk.udzurExtendedToast(ext.udzurDays));
+  }
+
+  async function handleClearUdzur() {
+    setDraftUdzurStart(null);
+    setDraftUdzurEnd(null);
+    setUdzurOpen(false);
+    await savePatch({
+      isUdzur: false,
+      udzurDays: 0,
+      udzurStartDate: null,
+      udzurEndDate: null,
+    });
+    onToast(tk.udzurClearedToast);
   }
 
   async function adjustPages(delta: number) {
@@ -314,7 +475,9 @@ export default function KhatamTab({
               <p className="text-[14px] font-semibold text-white truncate mt-0.5 tabular-nums">
                 {pacing.status === 'completed'
                   ? tk.todayStripDone
-                  : tk.todayStripValue(todayTargetPages, todayTotalMinutes)}
+                  : isUdzurToday
+                    ? tk.todayStripUdzur
+                    : tk.todayStripValue(todayTargetPages, todayTotalMinutes)}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-xl bg-white/12 text-[12px] font-semibold text-[#F4E4BE] flex items-center gap-1 shrink-0">
@@ -494,70 +657,50 @@ export default function KhatamTab({
           </span>
         </button>
 
-        {/* Row 3: Rest Period (Udzur) */}
-        <div className="px-5 py-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[var(--udzur-soft)] text-[var(--udzur)] flex items-center justify-center shrink-0">
-                <Moon className="w-4 h-4" />
+        {/* Row 3: Rest Period (Udzur Calendar) */}
+        <button
+          type="button"
+          onClick={openUdzurModal}
+          className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface-soft)] transition touch-manipulation"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[var(--udzur-soft)] text-[var(--udzur)] flex items-center justify-center shrink-0">
+              <Moon className="w-4 h-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-[var(--text-primary)]">
+                {tk.udzurTitle}
               </span>
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
-                  {tk.udzurTitle}
-                </p>
-                <p className="text-[12px] text-[var(--text-muted)] truncate">{tk.udzurSubtitle}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={me.is_udzur}
-              aria-label={tk.udzurTitle}
-              disabled={busy}
-              onClick={() => savePatch({ isUdzur: !me.is_udzur })}
-              className={`w-[50px] h-[30px] rounded-full p-0.5 transition-colors shrink-0 touch-manipulation ${
-                me.is_udzur ? 'bg-[var(--udzur)]' : 'bg-[var(--border-strong)]'
-              }`}
-            >
-              <span
-                className={`block w-[26px] h-[26px] rounded-full bg-white shadow-sm transition-transform ${
-                  me.is_udzur ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {(me.is_udzur || me.udzur_days > 0) && (
-            <div className="mt-3 flex items-center justify-between rounded-2xl bg-[var(--bg-input)] border border-[var(--border)] px-3.5 py-2">
-              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
-                {tk.udzurDaysLabel}
+              <span className="block text-[12px] text-[var(--text-muted)] truncate">
+                {hasSavedUdzurRange && me.udzur_start_date && me.udzur_end_date
+                  ? isUdzurToday
+                    ? tk.udzurRangeActiveSub(
+                        `${formatShortDateLabel(me.udzur_start_date, lang)} – ${formatShortDateLabel(me.udzur_end_date, lang)}`,
+                        countInclusiveDays(me.udzur_start_date, me.udzur_end_date)
+                      )
+                    : tk.udzurRangeSavedSub(
+                        `${formatShortDateLabel(me.udzur_start_date, lang)} – ${formatShortDateLabel(me.udzur_end_date, lang)}`,
+                        countInclusiveDays(me.udzur_start_date, me.udzur_end_date)
+                      )
+                  : me.udzur_days > 0
+                    ? `${me.udzur_days} ${lang === 'en' ? 'days recorded' : 'hari direkodkan'}`
+                    : tk.udzurSubtitle}
               </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={busy || me.udzur_days <= 0}
-                  onClick={() => savePatch({ udzurDays: Math.max(0, me.udzur_days - 1) })}
-                  className="w-9 h-9 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center disabled:opacity-40"
-                  aria-label={tk.decUdzurAria}
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="w-7 text-center text-[15px] font-semibold tabular-nums">
-                  {me.udzur_days}
-                </span>
-                <button
-                  type="button"
-                  disabled={busy || me.udzur_days >= 15}
-                  onClick={() => savePatch({ udzurDays: Math.min(15, me.udzur_days + 1) })}
-                  className="w-9 h-9 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-center disabled:opacity-40"
-                  aria-label={tk.incUdzurAria}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+            </span>
+          </span>
+          <span className="flex items-center gap-1 shrink-0">
+            {isUdzurToday ? (
+              <span className="px-2.5 py-1 rounded-full bg-[var(--udzur-soft)] text-[var(--udzur)] text-[11px] font-semibold border border-[var(--udzur)]/30">
+                {tk.udzurActiveBadge}
+              </span>
+            ) : (
+              <span className="text-[13px] font-medium text-[var(--text-muted)]">
+                {tk.udzurSetBtn}
+              </span>
+            )}
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
+          </span>
+        </button>
       </section>
 
       {/* SHEET 1: Reading Plan & Catch-Up */}
@@ -587,6 +730,12 @@ export default function KhatamTab({
               </button>
             </div>
 
+            {isUdzurToday && (
+              <div className="rounded-2xl bg-[var(--udzur-soft)] border border-[var(--udzur)]/30 px-4 py-3 flex items-start gap-2 text-[13px] text-[var(--udzur)] font-medium">
+                <Moon className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{tk.planUdzurNotice(resumeTargetPages, pacing.activeDaysRemaining)}</span>
+              </div>
+            )}
             {isBehind && (
               <div className="rounded-2xl bg-[var(--danger-soft)] border border-[var(--danger)]/25 px-4 py-3 flex items-start gap-2 text-[13px] text-[var(--danger)] font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -890,6 +1039,241 @@ export default function KhatamTab({
         </div>
         </ModalPortal>
       )}
+
+      {/* SHEET 6: Interactive Udzur Date-Range Calendar */}
+      {udzurOpen && (() => {
+        const monthStart = new Date(calendarMonth.year, calendarMonth.month, 1);
+        const monthLabel = monthStart.toLocaleDateString(lang === 'en' ? 'en-MY' : 'ms-MY', {
+          month: 'long',
+          year: 'numeric',
+        });
+        const firstDayMondayOffset = (monthStart.getDay() + 6) % 7;
+        const daysInMonth = new Date(calendarMonth.year, calendarMonth.month + 1, 0).getDate();
+        const cells: Array<string | null> = [
+          ...Array.from({ length: firstDayMondayOffset }, () => null),
+          ...Array.from({ length: daysInMonth }, (_, i) =>
+            getTodayDateKey(new Date(calendarMonth.year, calendarMonth.month, i + 1))
+          ),
+        ];
+
+        const draftEndResolved = draftUdzurStart ? (draftUdzurEnd ?? draftUdzurStart) : null;
+        const draftDays =
+          draftUdzurStart && draftEndResolved
+            ? countInclusiveDays(draftUdzurStart, draftEndResolved)
+            : 0;
+        const previewPacing =
+          draftUdzurStart && draftEndResolved
+            ? calculatePacing({
+                currentPage: me.current_page,
+                targetKhatam: me.target_khatam,
+                startDate: room.start_date,
+                ramadhanDays: room.ramadhan_days,
+                isUdzur: isDateInUdzurRange(todayKey, draftUdzurStart, draftEndResolved),
+                udzurDays: draftDays,
+                udzurStartDate: draftUdzurStart,
+                udzurEndDate: draftEndResolved,
+                lang,
+              })
+            : null;
+        const previewPlan =
+          draftUdzurStart && draftEndResolved && previewPacing
+            ? calculateWeekendPlan({
+                pagesRemaining: previewPacing.pagesRemaining,
+                startDate: room.start_date,
+                ramadhanDays: room.ramadhan_days,
+                strategy: paceStrategy,
+                udzurDays: draftDays,
+                udzurStartDate: draftUdzurStart,
+                udzurEndDate: draftEndResolved,
+              })
+            : null;
+
+        const canExtend =
+          (draftUdzurStart && draftEndResolved
+            ? countInclusiveDays(draftUdzurStart, draftEndResolved)
+            : me.udzur_start_date && me.udzur_end_date
+              ? countInclusiveDays(me.udzur_start_date, me.udzur_end_date)
+              : 0) < MAX_UDZUR_DAYS;
+
+        const shiftMonth = (delta: number) => {
+          const next = new Date(calendarMonth.year, calendarMonth.month + delta, 1);
+          setCalendarMonth({ year: next.getFullYear(), month: next.getMonth() });
+        };
+
+        return (
+          <ModalPortal onClose={() => setUdzurOpen(false)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="udzur-sheet-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setUdzurOpen(false);
+              }}
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+            >
+              <div className="w-full max-w-[440px] mushaf-sheet rounded-t-3xl sm:rounded-3xl p-5 safe-bottom space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 id="udzur-sheet-title" className="font-serif-display text-[21px] font-semibold">
+                      {tk.udzurSheetTitle}
+                    </h3>
+                    <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                      {tk.udzurSheetHint}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUdzurOpen(false)}
+                    aria-label={tk.closeAria}
+                    className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Month header */}
+                <div className="flex items-center justify-between px-1">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    aria-label={lang === 'en' ? 'Previous month' : 'Bulan sebelum'}
+                    className="w-9 h-9 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] flex items-center justify-center"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-[15px] font-semibold capitalize">{monthLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    aria-label={lang === 'en' ? 'Next month' : 'Bulan seterusnya'}
+                    className="w-9 h-9 rounded-xl border border-[var(--border)] bg-[var(--bg-input)] flex items-center justify-center"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Weekday row + days grid */}
+                <div>
+                  <div className="grid grid-cols-7 gap-1 mb-1.5 text-center">
+                    {tk.udzurWeekdays.map((wd) => (
+                      <span key={wd} className="text-[11px] font-semibold text-[var(--text-muted)]">
+                        {wd}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {cells.map((dayKey, idx) => {
+                      if (!dayKey) return <div key={`empty-${idx}`} className="h-10" />;
+                      const dayNum = Number(dayKey.slice(-2));
+                      const isStart = dayKey === draftUdzurStart;
+                      const isEnd = dayKey === draftEndResolved;
+                      const inRange = Boolean(
+                        draftUdzurStart &&
+                          draftEndResolved &&
+                          dayKey >= draftUdzurStart &&
+                          dayKey <= draftEndResolved
+                      );
+                      const isToday = dayKey === todayKey;
+
+                      let cls =
+                        'bg-[var(--bg-input)] text-[var(--text-primary)] border-transparent hover:border-[var(--udzur)]/40';
+                      if (isStart || isEnd) {
+                        cls = 'bg-[var(--udzur)] text-white border-[var(--udzur)] font-bold';
+                      } else if (inRange) {
+                        cls =
+                          'bg-[var(--udzur-soft)] text-[var(--udzur)] border-[var(--udzur)]/30 font-semibold';
+                      } else if (isToday) {
+                        cls =
+                          'bg-[var(--gold-soft)] text-[var(--gold)] border-[var(--gold-border)] font-semibold';
+                      }
+
+                      return (
+                        <button
+                          key={dayKey}
+                          type="button"
+                          onClick={() => handleCalendarDayTap(dayKey)}
+                          className={`h-10 rounded-xl border text-[13px] tabular-nums transition touch-manipulation ${cls}`}
+                        >
+                          {dayNum}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {udzurCappedNotice && (
+                  <p className="text-[12px] font-medium text-[var(--udzur)] text-center">
+                    {tk.udzurMaxCapHint}
+                  </p>
+                )}
+
+                {/* Live impact preview */}
+                {draftUdzurStart && draftEndResolved && previewPacing && previewPlan && (
+                  <div className="rounded-2xl bg-[var(--udzur-soft)] border border-[var(--udzur)]/25 px-4 py-3 text-center space-y-0.5">
+                    <p className="text-[13px] font-semibold text-[var(--udzur)]">
+                      {tk.udzurPreviewSummary(
+                        `${formatShortDateLabel(draftUdzurStart, lang)} – ${formatShortDateLabel(draftEndResolved, lang)}`,
+                        draftDays
+                      )}
+                    </p>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      {tk.udzurPreviewImpact(previewPacing.activeDaysRemaining, previewPlan.todayTarget)}
+                    </p>
+                  </div>
+                )}
+
+                {/* Quick early-end / extend controls */}
+                {(isUdzurToday || hasSavedUdzurRange) && (
+                  <div className="flex flex-wrap gap-2">
+                    {isUdzurToday && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleEndUdzurEarly}
+                        className="flex-1 min-h-[42px] px-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold"
+                      >
+                        {tk.udzurEndEarlyBtn}
+                      </button>
+                    )}
+                    {canExtend && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleExtendUdzurOneDay}
+                        className="min-h-[42px] px-3.5 rounded-xl border border-[var(--udzur)]/40 bg-[var(--udzur-soft)] text-[var(--udzur)] text-[12px] font-semibold shrink-0"
+                      >
+                        {tk.udzurExtendOneBtn}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Save & Clear actions */}
+                <div className="flex gap-2.5">
+                  {(hasSavedUdzurRange || me.is_udzur || me.udzur_days > 0) && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleClearUdzur}
+                      className="min-h-[48px] px-4 rounded-xl border border-[var(--danger)]/35 text-[var(--danger)] text-[13px] font-semibold"
+                    >
+                      {tk.udzurClearBtn}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy || !draftUdzurStart}
+                    onClick={handleSaveUdzurRange}
+                    className="flex-1 min-h-[48px] rounded-xl bg-[var(--accent)] text-white text-[14px] font-semibold disabled:opacity-45"
+                  >
+                    {tk.udzurSaveBtn}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </ModalPortal>
+        );
+      })()}
 
       {/* SHEET 5: Shareable Milestone Card PNG */}
       {shareOpen && (

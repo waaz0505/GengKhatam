@@ -10,6 +10,8 @@ export interface PendingProgressPayload {
   bookmarkNote: string;
   isUdzur: boolean;
   udzurDays: number;
+  udzurStartDate: string | null;
+  udzurEndDate: string | null;
   updatedAt: string;
 }
 
@@ -114,6 +116,8 @@ export function applyOptimisticProgress(
     bookmark_note: payload.bookmarkNote,
     is_udzur: payload.isUdzur,
     udzur_days: payload.udzurDays,
+    udzur_start_date: payload.udzurStartDate,
+    udzur_end_date: payload.udzurEndDate,
     last_updated_at: payload.updatedAt,
   };
 
@@ -209,12 +213,19 @@ export function loadCachedRoomState(roomCode: string): RoomState | null {
     if (!parsed?.room?.room_code || parsed.room.room_code !== roomCode || !parsed.me?.id) {
       return null;
     }
+    const normalizeMember = (m: RoomState['me']): RoomState['me'] => ({
+      ...m,
+      udzur_start_date: m?.udzur_start_date ?? null,
+      udzur_end_date: m?.udzur_end_date ?? null,
+    });
     return {
       ...parsed,
       room: {
         ...parsed.room,
         is_locked: Boolean(parsed.room.is_locked),
       },
+      me: normalizeMember(parsed.me),
+      members: Array.isArray(parsed.members) ? parsed.members.map(normalizeMember) : [],
       my_logged_dates: Array.isArray(parsed.my_logged_dates) ? parsed.my_logged_dates : [],
     };
   } catch {

@@ -11,6 +11,7 @@ import {
   TOTAL_MUSHAF_PAGES,
   formatRoomCodeDisplay,
   isInactiveOver24h,
+  isMemberUdzurToday,
   normalizeRoomCode,
   pruneSolatChecklist,
 } from './data/quranData';
@@ -408,6 +409,8 @@ export default function App() {
     bookmarkNote: string;
     isUdzur: boolean;
     udzurDays: number;
+    udzurStartDate?: string | null;
+    udzurEndDate?: string | null;
   }) {
     if (!session) return;
     const current = roomStateRef.current;
@@ -415,6 +418,14 @@ export default function App() {
       current !== null && payload.bookmarkNote.trim() !== current.me.bookmark_note;
 
     const prunedChecklist = pruneSolatChecklist(payload.solatChecklist);
+    const resolvedUdzurStart =
+      payload.udzurStartDate !== undefined
+        ? payload.udzurStartDate
+        : (current?.me.udzur_start_date ?? null);
+    const resolvedUdzurEnd =
+      payload.udzurEndDate !== undefined
+        ? payload.udzurEndDate
+        : (current?.me.udzur_end_date ?? null);
     const pendingPayload: PendingProgressPayload = {
       currentPage: payload.currentPage,
       targetKhatam: payload.targetKhatam,
@@ -422,6 +433,8 @@ export default function App() {
       bookmarkNote: payload.bookmarkNote,
       isUdzur: payload.isUdzur,
       udzurDays: payload.udzurDays,
+      udzurStartDate: resolvedUdzurStart,
+      udzurEndDate: resolvedUdzurEnd,
       updatedAt: new Date().toISOString(),
     };
 
@@ -454,6 +467,8 @@ export default function App() {
       const updated = await updateMyProgress(session, {
         ...payload,
         solatChecklist: prunedChecklist,
+        udzurStartDate: resolvedUdzurStart,
+        udzurEndDate: resolvedUdzurEnd,
       });
       setIsOnline(true);
       offlineNotifiedRef.current = false;
@@ -819,7 +834,7 @@ export default function App() {
   const inactiveCount = roomState.members.filter(
     (m) =>
       m.id !== roomState.me.id &&
-      !m.is_udzur &&
+      !isMemberUdzurToday(m) &&
       m.current_page < TOTAL_MUSHAF_PAGES &&
       isInactiveOver24h(m.last_updated_at)
   ).length;
@@ -963,6 +978,8 @@ export default function App() {
                   bookmarkNote: roomState.me.bookmark_note,
                   isUdzur: roomState.me.is_udzur,
                   udzurDays: roomState.me.udzur_days,
+                  udzurStartDate: roomState.me.udzur_start_date,
+                  udzurEndDate: roomState.me.udzur_end_date,
                 })
               }
               onUpdateRoom={handleUpdateRoom}

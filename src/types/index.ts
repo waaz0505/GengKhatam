@@ -37,6 +37,8 @@ export interface MemberInfo {
   bookmark_note: string;
   is_udzur: boolean;
   udzur_days: number; // 0..15
+  udzur_start_date: string | null; // YYYY-MM-DD
+  udzur_end_date: string | null; // YYYY-MM-DD
   last_updated_at: string;
   created_at: string;
 }

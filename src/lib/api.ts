@@ -54,12 +54,19 @@ function formatRpcError(err: unknown): Error {
 
 function normalizeState(data: unknown): RoomState {
   const raw = data as Partial<RoomState>;
+  const normalizeMember = (m: RoomState['me']): RoomState['me'] => ({
+    ...m,
+    udzur_start_date: m?.udzur_start_date ?? null,
+    udzur_end_date: m?.udzur_end_date ?? null,
+  });
   return {
     ...(raw as RoomState),
     room: {
       ...(raw.room as RoomState['room']),
       is_locked: Boolean(raw.room?.is_locked),
     },
+    me: normalizeMember(raw.me as RoomState['me']),
+    members: Array.isArray(raw.members) ? raw.members.map(normalizeMember) : [],
     my_logged_dates: Array.isArray(raw.my_logged_dates) ? raw.my_logged_dates : [],
   };
 }
@@ -137,6 +144,8 @@ export async function updateMyProgress(
     bookmarkNote: string;
     isUdzur: boolean;
     udzurDays: number;
+    udzurStartDate?: string | null;
+    udzurEndDate?: string | null;
   }
 ): Promise<RoomState> {
   const supabase = getSupabaseClient();
@@ -148,6 +157,8 @@ export async function updateMyProgress(
     p_bookmark_note: payload.bookmarkNote,
     p_is_udzur: payload.isUdzur,
     p_udzur_days: payload.udzurDays,
+    p_udzur_start_date: payload.udzurStartDate ?? null,
+    p_udzur_end_date: payload.udzurEndDate ?? null,
   });
   if (error) throw formatRpcError(error);
   return normalizeState(data);

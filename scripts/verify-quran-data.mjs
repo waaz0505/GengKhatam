@@ -631,4 +631,86 @@ const mismatched = off.applyPendingQueueToState(baseOfflineState, {
 });
 assert.equal(mismatched.me.current_page, 200, 'Mismatched room queue must be ignored');
 
-console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS, CHECKLIST PRUNE, OFFLINE QUEUE & BILINGUAL CHECKS PASSED!');
+// 15. Udzur Date Range, Early End, Extension, Pacing & Streak Bridge
+const uStart = '2027-02-05';
+const uEnd = '2027-02-11'; // 7 inclusive days
+assert.equal(q.countInclusiveDays(uStart, uEnd), 7);
+assert.equal(q.isMemberUdzurToday({ is_udzur: false, udzur_start_date: uStart, udzur_end_date: uEnd }, new Date(2027, 1, 5)), true);
+assert.equal(q.isMemberUdzurToday({ is_udzur: false, udzur_start_date: uStart, udzur_end_date: uEnd }, new Date(2027, 1, 8)), true);
+assert.equal(q.isMemberUdzurToday({ is_udzur: true, udzur_start_date: uStart, udzur_end_date: uEnd }, new Date(2027, 1, 12)), false, 'Must auto-exit udzur day after end date even if legacy flag true');
+
+const uPacing = q.calculatePacing({
+  currentPage: 0,
+  targetKhatam: 1,
+  startDate: '2027-02-01',
+  ramadhanDays: 30,
+  isUdzur: true,
+  udzurDays: 7,
+  udzurStartDate: uStart,
+  udzurEndDate: uEnd,
+  today: new Date(2027, 1, 5),
+});
+assert.equal(uPacing.status, 'udzur');
+assert.equal(uPacing.activeTotalDays, 23);
+
+const uEvenPlan = q.calculateWeekendPlan({
+  pagesRemaining: 604,
+  startDate: '2027-02-01',
+  ramadhanDays: 30,
+  strategy: 'even',
+  udzurDays: 7,
+  udzurStartDate: uStart,
+  udzurEndDate: uEnd,
+  today: new Date(2027, 1, 1),
+});
+assert.equal(uEvenPlan.remainingWeekdays + uEvenPlan.remainingWeekends, 23);
+assert.equal(uEvenPlan.todayTarget, Math.ceil(604 / 23));
+
+const uWeekendPlan = q.calculateWeekendPlan({
+  pagesRemaining: 604,
+  startDate: '2027-02-01',
+  ramadhanDays: 30,
+  strategy: 'weekend',
+  udzurDays: 7,
+  udzurStartDate: uStart,
+  udzurEndDate: uEnd,
+  today: new Date(2027, 1, 1),
+});
+assert.ok(
+  uWeekendPlan.remainingWeekdays * uWeekendPlan.weekdayTarget +
+    uWeekendPlan.remainingWeekends * uWeekendPlan.weekendTarget >=
+    604,
+  'Weekend plan with udzur must cover all remaining pages'
+);
+
+const endedEarlyMid = q.computeEndUdzurEarly(uStart, uEnd, new Date(2027, 1, 9));
+assert.equal(endedEarlyMid.isUdzur, false);
+assert.equal(endedEarlyMid.udzurStartDate, uStart);
+assert.equal(endedEarlyMid.udzurEndDate, '2027-02-08');
+assert.equal(endedEarlyMid.udzurDays, 4);
+
+const endedEarlyDay1 = q.computeEndUdzurEarly(uStart, uEnd, new Date(2027, 1, 5));
+assert.equal(endedEarlyDay1.udzurDays, 0);
+assert.equal(endedEarlyDay1.udzurStartDate, null);
+assert.equal(endedEarlyDay1.udzurEndDate, null);
+
+const extended = q.computeExtendUdzurByOneDay(uStart, uEnd, new Date(2027, 1, 11));
+assert.equal(extended.udzurEndDate, '2027-02-12');
+assert.equal(extended.udzurDays, 8);
+assert.equal(q.computeExtendUdzurByOneDay('2027-02-01', '2027-02-15', new Date(2027, 1, 15)), null, 'Must cap at 15 days');
+
+const uGrid = q.buildIstiqamahGrid({
+  startDate: '2027-02-01',
+  ramadhanDays: 30,
+  loggedDates: ['2027-02-03', '2027-02-04', '2027-02-12'],
+  solatChecklist: {},
+  isUdzurToday: false,
+  udzurStartDate: uStart,
+  udzurEndDate: uEnd,
+  today: new Date(2027, 1, 12),
+});
+assert.equal(uGrid.days[4].state, 'udzur', '2027-02-05 should be marked udzur');
+assert.equal(uGrid.days[10].state, 'udzur', '2027-02-11 should be marked udzur');
+assert.equal(uGrid.currentStreak, 3, 'Udzur range must bridge streak without inflating count');
+
+console.log('ALL QURAN DATA, WEEKEND PLAN, ISTIQAMAH, COLLECTIVE, ICS, ROOM CODE, EXTERNAL LINK, LIQUID NAV PHYSICS, CHECKLIST PRUNE, OFFLINE QUEUE, UDZUR CALENDAR & BILINGUAL CHECKS PASSED!');

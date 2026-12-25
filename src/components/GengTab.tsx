@@ -9,6 +9,7 @@ import {
   getJuzukFromPage,
   getSurahFromPage,
   isInactiveOver24h,
+  isMemberUdzurToday,
 } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
 import { detectRuntimeEnvironment } from '../lib/externalLink';
@@ -49,24 +50,29 @@ export default function GengTab({
   const tg = TRANSLATIONS[lang].geng;
   const collective = calculateCollectiveKhatam(members);
 
-  const memberMetrics = members.map((m) => ({
-    member: m,
-    pacing: calculatePacing({
-      currentPage: m.current_page,
-      targetKhatam: m.target_khatam,
-      startDate: room.start_date,
-      ramadhanDays: room.ramadhan_days,
-      isUdzur: m.is_udzur,
-      udzurDays: m.udzur_days,
-      lang,
-    }),
-    juzuk: getJuzukFromPage(m.current_page),
-    surah: getSurahFromPage(m.current_page),
-    inactive:
-      !m.is_udzur &&
-      m.current_page < TOTAL_MUSHAF_PAGES &&
-      isInactiveOver24h(m.last_updated_at),
-  }));
+  const memberMetrics = members.map((m) => {
+    const udzurToday = isMemberUdzurToday(m);
+    return {
+      member: m,
+      pacing: calculatePacing({
+        currentPage: m.current_page,
+        targetKhatam: m.target_khatam,
+        startDate: room.start_date,
+        ramadhanDays: room.ramadhan_days,
+        isUdzur: udzurToday,
+        udzurDays: m.udzur_days,
+        udzurStartDate: m.udzur_start_date,
+        udzurEndDate: m.udzur_end_date,
+        lang,
+      }),
+      juzuk: getJuzukFromPage(m.current_page),
+      surah: getSurahFromPage(m.current_page),
+      inactive:
+        !udzurToday &&
+        m.current_page < TOTAL_MUSHAF_PAGES &&
+        isInactiveOver24h(m.last_updated_at),
+    };
+  });
 
   const onTrackCount = memberMetrics.filter((x) =>
     ['completed', 'ahead', 'on_track', 'udzur'].includes(x.pacing.status)

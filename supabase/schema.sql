@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS public.members (
   bookmark_note text NOT NULL DEFAULT '' CHECK (char_length(bookmark_note) <= 120),
   is_udzur boolean NOT NULL DEFAULT false,
   udzur_days integer NOT NULL DEFAULT 0 CHECK (udzur_days BETWEEN 0 AND 15),
+  udzur_start_date date,
+  udzur_end_date date,
+  CONSTRAINT members_udzur_date_range_check CHECK (
+    (udzur_start_date IS NULL AND udzur_end_date IS NULL)
+    OR (
+      udzur_start_date IS NOT NULL
+      AND udzur_end_date IS NOT NULL
+      AND udzur_end_date >= udzur_start_date
+      AND (udzur_end_date - udzur_start_date + 1) <= 15
+    )
+  ),
   failed_login_attempts integer NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
   locked_until timestamptz,
   last_updated_at timestamptz NOT NULL DEFAULT now(),
@@ -482,6 +493,8 @@ BEGIN
     'bookmark_note', m.bookmark_note,
     'is_udzur', m.is_udzur,
     'udzur_days', m.udzur_days,
+    'udzur_start_date', m.udzur_start_date,
+    'udzur_end_date', m.udzur_end_date,
     'last_updated_at', m.last_updated_at,
     'created_at', m.created_at
   )
@@ -500,6 +513,8 @@ BEGIN
       'bookmark_note', m.bookmark_note,
       'is_udzur', m.is_udzur,
       'udzur_days', m.udzur_days,
+      'udzur_start_date', m.udzur_start_date,
+      'udzur_end_date', m.udzur_end_date,
       'last_updated_at', m.last_updated_at,
       'created_at', m.created_at
     ) ORDER BY m.created_at ASC
@@ -575,6 +590,8 @@ END;
 $$;
 
 -- 4.5 Kemas kini progress peribadi
+DROP FUNCTION IF EXISTS public.gk_update_progress(text, integer, integer, jsonb, text, boolean, integer);
+
 CREATE OR REPLACE FUNCTION public.gk_update_progress(
   p_session_token text,
   p_current_page integer,
@@ -582,7 +599,9 @@ CREATE OR REPLACE FUNCTION public.gk_update_progress(
   p_solat_checklist jsonb,
   p_bookmark_note text,
   p_is_udzur boolean,
-  p_udzur_days integer
+  p_udzur_days integer,
+  p_udzur_start_date date DEFAULT NULL,
+  p_udzur_end_date date DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -594,6 +613,8 @@ DECLARE
   v_old_page integer;
   v_clamped_page integer := greatest(0, least(604, coalesce(p_current_page, 0)));
   v_clamped_target integer := greatest(1, least(5, coalesce(p_target_khatam, 1)));
+  v_udzur_start date := NULL;
+  v_udzur_end date := NULL;
   v_clamped_udzur_days integer := greatest(0, least(15, coalesce(p_udzur_days, 0)));
   v_note text := left(btrim(coalesce(p_bookmark_note, '')), 120);
   v_checklist jsonb := coalesce(p_solat_checklist, '{}'::jsonb);
@@ -603,6 +624,18 @@ BEGIN
 
   IF jsonb_typeof(v_checklist) <> 'object' OR char_length(v_checklist::text) > 8192 THEN
     RAISE EXCEPTION 'Format rekod solat tidak sah.';
+  END IF;
+
+  IF p_udzur_start_date IS NOT NULL AND p_udzur_end_date IS NOT NULL THEN
+    IF p_udzur_end_date < p_udzur_start_date THEN
+      RAISE EXCEPTION 'Tarikh tamat tempoh rehat tidak boleh sebelum tarikh mula.';
+    END IF;
+    IF (p_udzur_end_date - p_udzur_start_date + 1) > 15 THEN
+      RAISE EXCEPTION 'Tempoh rehat maksimum ialah 15 hari.';
+    END IF;
+    v_udzur_start := p_udzur_start_date;
+    v_udzur_end := p_udzur_end_date;
+    v_clamped_udzur_days := (p_udzur_end_date - p_udzur_start_date) + 1;
   END IF;
 
   SELECT current_page INTO v_old_page
@@ -617,6 +650,8 @@ BEGIN
       bookmark_note = v_note,
       is_udzur = coalesce(p_is_udzur, false),
       udzur_days = v_clamped_udzur_days,
+      udzur_start_date = v_udzur_start,
+      udzur_end_date = v_udzur_end,
       last_updated_at = now()
   WHERE id = v_session.member_id;
 
@@ -1010,7 +1045,7 @@ GRANT EXECUTE ON FUNCTION public.gk_create_room(text, text, integer, date, text,
 GRANT EXECUTE ON FUNCTION public.gk_join_room(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_login_member(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_get_room_state(text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.gk_update_progress(text, integer, integer, jsonb, text, boolean, integer) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.gk_update_progress(text, integer, integer, jsonb, text, boolean, integer, date, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_tadarus_action(text, integer, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_new_tadarus_round(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.gk_update_room_settings(text, text, integer, date) TO anon, authenticated;

@@ -186,9 +186,12 @@ export const TRANSLATIONS = {
       progressLabel: 'Kemajuan Mushaf',
       todayStripLabel: 'Sasaran Hari Ini',
       todayStripValue: (pages: number, mins: number) => `${pages} m/s · ~${mins} min`,
+      todayStripUdzur: 'Tempoh Rehat · 0 m/s hari ini',
       todayStripDone: 'Alhamdulillah, Khatam 604 m/s!',
       planBtn: 'Pelan',
       planSheetTitle: 'Pelan Bacaan & Catch-Up',
+      planUdzurNotice: (resumePages: number, activeDays: number) =>
+        `Hari ini dalam tempoh rehat. Bila sambung nanti: ~${resumePages} m/s sehari (baki ${activeDays} hari aktif).`,
       planCatchUpAlert: (behind: number) =>
         `Anda tertinggal ${behind} muka surat daripada jadual. Tambah sedikit hari ini.`,
       planAheadNote: 'Prestasi anda berada di hadapan jadual. Kekalkan momentum ini.',
@@ -238,6 +241,29 @@ export const TRANSLATIONS = {
       udzurDaysLabel: 'Bilangan hari rehat',
       decUdzurAria: 'Kurangkan hari rehat',
       incUdzurAria: 'Tambah hari rehat',
+      udzurActiveBadge: 'Aktif',
+      udzurSetBtn: 'Atur',
+      udzurRangeActiveSub: (range: string, days: number) => `Sedang berehat · ${range} (${days} hari)`,
+      udzurRangeSavedSub: (range: string, days: number) => `${range} (${days} hari direkodkan)`,
+      udzurSheetTitle: 'Kalendar Tempoh Rehat (Udzur)',
+      udzurSheetHint:
+        'Pilih tarikh mula dan tarikh tamat (maksimum 15 hari). Jika habis awal atau lambat, anda boleh ubah bila-bila masa.',
+      udzurMaxCapHint: 'Maksimum 15 hari rehat dipilih.',
+      udzurWeekdays: ['Is', 'Se', 'Ra', 'Kh', 'Ju', 'Sa', 'Ah'],
+      udzurPreviewSummary: (range: string, days: number) => `${range} · ${days} hari`,
+      udzurPreviewImpact: (activeDays: number, resumePages: number) =>
+        `Baki ${activeDays} hari aktif · Sasaran ~${resumePages} m/s sehari`,
+      udzurEndEarlyBtn: 'Tamat Rehat Awal (Mula Baca Hari Ini)',
+      udzurExtendOneBtn: '+1 Hari Rehat',
+      udzurClearBtn: 'Padam',
+      udzurSaveBtn: 'Simpan Tempoh Rehat',
+      udzurEndedEarlyToast: (days: number) =>
+        days > 0
+          ? `Tempoh rehat ditamatkan awal (${days} hari direkodkan).`
+          : 'Tempoh rehat dibatalkan.',
+      udzurSavedToast: 'Tempoh rehat dikemas kini dan diselaraskan.',
+      udzurExtendedToast: (days: number) => `Tempoh rehat dilanjutkan kepada ${days} hari.`,
+      udzurClearedToast: 'Rekod tempoh rehat telah dipadam.',
       pickerTitle: 'Pilih Muka Surat atau Surah',
       pickerPageLabel: 'Nombor Muka Surat (0–604)',
       pickerApplyBtn: 'Tetapkan',
@@ -296,6 +322,7 @@ export const TRANSLATIONS = {
       modalStatusInProgress: (name: string) => `Sedang dibaca oleh ${name}`,
       modalStatusCompleted: (name: string) => `Selesai oleh ${name}`,
       claimBtn: (n: number) => `Pilih Juzuk ${n}`,
+      openMushafBtn: (page: number) => `Buka Mushaf (m/s ${page})`,
       completeBtn: 'Tandakan Selesai',
       releaseBtn: 'Lepaskan Juzuk',
       reopenBtn: 'Buka Semula',
@@ -483,9 +510,12 @@ export const TRANSLATIONS = {
       progressLabel: 'Mushaf Progress',
       todayStripLabel: 'Today’s Goal',
       todayStripValue: (pages: number, mins: number) => `${pages} pages · ~${mins} min`,
+      todayStripUdzur: 'Rest Period · 0 pages today',
       todayStripDone: 'Alhamdulillah, 604 pages completed!',
       planBtn: 'Plan',
       planSheetTitle: 'Reading Plan & Catch-Up',
+      planUdzurNotice: (resumePages: number, activeDays: number) =>
+        `You are on a rest period today. When resuming: ~${resumePages} pages/day (${activeDays} active days left).`,
       planCatchUpAlert: (behind: number) =>
         `You are ${behind} pages behind schedule. Catch up gently today.`,
       planAheadNote: 'Your reading pace is ahead of schedule.',
@@ -535,6 +565,30 @@ export const TRANSLATIONS = {
       udzurDaysLabel: 'Number of rest days',
       decUdzurAria: 'Decrease rest days',
       incUdzurAria: 'Increase rest days',
+      udzurActiveBadge: 'Active',
+      udzurSetBtn: 'Set',
+      udzurRangeActiveSub: (range: string, days: number) => `Resting · ${range} (${days}d)`,
+      udzurRangeSavedSub: (range: string, days: number) => `${range} (${days} days recorded)`,
+      udzurSheetTitle: 'Rest Period Calendar (Udzur)',
+      udzurSheetHint:
+        'Select start and end dates (max 15 days). Adjust anytime if it ends earlier or later.',
+      udzurMaxCapHint: 'Capped at maximum 15 rest days.',
+      udzurWeekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+      udzurPreviewSummary: (range: string, days: number) =>
+        `${range} · ${days} ${days === 1 ? 'day' : 'days'}`,
+      udzurPreviewImpact: (activeDays: number, resumePages: number) =>
+        `${activeDays} active days left · ~${resumePages} pages/day`,
+      udzurEndEarlyBtn: 'End Rest Early (Resume Today)',
+      udzurExtendOneBtn: '+1 Rest Day',
+      udzurClearBtn: 'Clear',
+      udzurSaveBtn: 'Save Rest Period',
+      udzurEndedEarlyToast: (days: number) =>
+        days > 0
+          ? `Rest period ended early (${days} ${days === 1 ? 'day' : 'days'} recorded).`
+          : 'Rest period cancelled.',
+      udzurSavedToast: 'Rest period updated and synced.',
+      udzurExtendedToast: (days: number) => `Rest period extended to ${days} days.`,
+      udzurClearedToast: 'Rest period cleared.',
       pickerTitle: 'Select Page or Surah',
       pickerPageLabel: 'Page Number (0–604)',
       pickerApplyBtn: 'Apply',
@@ -593,6 +647,7 @@ export const TRANSLATIONS = {
       modalStatusInProgress: (name: string) => `Currently being read by ${name}`,
       modalStatusCompleted: (name: string) => `Completed by ${name}`,
       claimBtn: (n: number) => `Claim Juzuk ${n}`,
+      openMushafBtn: (page: number) => `Open Mushaf (p. ${page})`,
       completeBtn: 'Mark as Completed',
       releaseBtn: 'Release Juzuk',
       reopenBtn: 'Reopen',

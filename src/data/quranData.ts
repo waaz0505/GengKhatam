@@ -221,8 +221,137 @@ export interface PacingInput {
   ramadhanDays: number;
   isUdzur: boolean;
   udzurDays: number;
+  udzurStartDate?: string | null;
+  udzurEndDate?: string | null;
   today?: Date;
   lang?: Lang;
+}
+
+export const MAX_UDZUR_DAYS = 15;
+
+export function countInclusiveDays(startKey: string, endKey: string): number {
+  const s = parseDateLocal(startKey);
+  const e = parseDateLocal(endKey);
+  const diff = Math.round((e.getTime() - s.getTime()) / 86_400_000);
+  return diff < 0 ? 0 : diff + 1;
+}
+
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const d = parseDateLocal(dateKey);
+  d.setDate(d.getDate() + deltaDays);
+  return getTodayDateKey(d);
+}
+
+export function isDateInUdzurRange(
+  dateKey: string,
+  udzurStartDate?: string | null,
+  udzurEndDate?: string | null
+): boolean {
+  if (!udzurStartDate || !udzurEndDate) return false;
+  return dateKey >= udzurStartDate && dateKey <= udzurEndDate;
+}
+
+export function isMemberUdzurToday(
+  member: {
+    is_udzur: boolean;
+    udzur_start_date?: string | null;
+    udzur_end_date?: string | null;
+  },
+  today: Date = new Date()
+): boolean {
+  if (member.udzur_start_date && member.udzur_end_date) {
+    return isDateInUdzurRange(
+      getTodayDateKey(today),
+      member.udzur_start_date,
+      member.udzur_end_date
+    );
+  }
+  return Boolean(member.is_udzur);
+}
+
+export function getEffectiveUdzurDays(
+  member: {
+    udzur_days: number;
+    udzur_start_date?: string | null;
+    udzur_end_date?: string | null;
+  },
+  roomStartDate: string,
+  ramadhanDays: number
+): number {
+  if (member.udzur_start_date && member.udzur_end_date) {
+    const roomEndDate = addDaysToDateKey(roomStartDate, Math.max(1, ramadhanDays) - 1);
+    const overlapStart =
+      member.udzur_start_date > roomStartDate ? member.udzur_start_date : roomStartDate;
+    const overlapEnd =
+      member.udzur_end_date < roomEndDate ? member.udzur_end_date : roomEndDate;
+    if (overlapEnd < overlapStart) return 0;
+    return Math.min(MAX_UDZUR_DAYS, countInclusiveDays(overlapStart, overlapEnd));
+  }
+  return Math.max(0, Math.min(MAX_UDZUR_DAYS, member.udzur_days || 0));
+}
+
+export function computeEndUdzurEarly(
+  udzurStartDate: string,
+  udzurEndDate: string,
+  today: Date = new Date()
+): {
+  isUdzur: false;
+  udzurDays: number;
+  udzurStartDate: string | null;
+  udzurEndDate: string | null;
+} {
+  const todayKey = getTodayDateKey(today);
+  const yesterdayKey = addDaysToDateKey(todayKey, -1);
+
+  if (udzurStartDate >= todayKey) {
+    return {
+      isUdzur: false,
+      udzurDays: 0,
+      udzurStartDate: null,
+      udzurEndDate: null,
+    };
+  }
+
+  const trimmedEnd = udzurEndDate < yesterdayKey ? udzurEndDate : yesterdayKey;
+  const days = Math.min(MAX_UDZUR_DAYS, countInclusiveDays(udzurStartDate, trimmedEnd));
+  return {
+    isUdzur: false,
+    udzurDays: days,
+    udzurStartDate,
+    udzurEndDate: trimmedEnd,
+  };
+}
+
+export function computeExtendUdzurByOneDay(
+  udzurStartDate: string | null | undefined,
+  udzurEndDate: string | null | undefined,
+  today: Date = new Date()
+): {
+  isUdzur: boolean;
+  udzurDays: number;
+  udzurStartDate: string;
+  udzurEndDate: string;
+} | null {
+  const todayKey = getTodayDateKey(today);
+  const start = udzurStartDate && udzurEndDate ? udzurStartDate : todayKey;
+  const baseEnd = udzurStartDate && udzurEndDate ? udzurEndDate : todayKey;
+  const nextEnd = addDaysToDateKey(baseEnd, 1);
+  const days = countInclusiveDays(start, nextEnd);
+  if (days > MAX_UDZUR_DAYS) return null;
+  return {
+    isUdzur: isDateInUdzurRange(todayKey, start, nextEnd),
+    udzurDays: days,
+    udzurStartDate: start,
+    udzurEndDate: nextEnd,
+  };
+}
+
+export function formatShortDateLabel(dateKey: string, lang: Lang = 'ms'): string {
+  const d = parseDateLocal(dateKey);
+  return d.toLocaleDateString(lang === 'en' ? 'en-MY' : 'ms-MY', {
+    day: 'numeric',
+    month: 'short',
+  });
 }
 
 export interface PacingResult {
@@ -247,10 +376,29 @@ export interface PacingResult {
 export function calculatePacing(input: PacingInput): PacingResult {
   const today = input.today ?? new Date();
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayKey = getTodayDateKey(todayStart);
   const start = parseDateLocal(input.startDate);
   const ramadhanDays = Math.max(1, input.ramadhanDays);
   const targetKhatam = Math.max(1, input.targetKhatam);
-  const udzurDays = Math.max(0, Math.min(ramadhanDays - 1, input.udzurDays));
+  const hasDateRange = Boolean(input.udzurStartDate && input.udzurEndDate);
+  const effectiveUdzurToday = isMemberUdzurToday(
+    {
+      is_udzur: input.isUdzur,
+      udzur_start_date: input.udzurStartDate,
+      udzur_end_date: input.udzurEndDate,
+    },
+    todayStart
+  );
+  const rawUdzurDays = getEffectiveUdzurDays(
+    {
+      udzur_days: input.udzurDays,
+      udzur_start_date: input.udzurStartDate,
+      udzur_end_date: input.udzurEndDate,
+    },
+    input.startDate,
+    ramadhanDays
+  );
+  const udzurDays = Math.max(0, Math.min(ramadhanDays - 1, rawUdzurDays));
   const currentPage = clampPage(input.currentPage);
 
   // One full khatam display stays anchored to 604 pages for page tracker; target scales daily pace
@@ -259,21 +407,41 @@ export function calculatePacing(input: PacingInput): PacingResult {
   const pagesRemaining = Math.max(0, totalTargetPages - effectiveReadPages);
   const percentComplete = Math.min(100, Math.round((currentPage / TOTAL_MUSHAF_PAGES) * 100));
 
-  const diffDays = Math.floor((todayStart.getTime() - start.getTime()) / 86_400_000);
+  const diffDays = Math.round((todayStart.getTime() - start.getTime()) / 86_400_000);
   const isPreRamadhan = diffDays < 0;
   const daysUntilStart = isPreRamadhan ? Math.abs(diffDays) : 0;
   const currentDay = isPreRamadhan ? 0 : Math.min(ramadhanDays, diffDays + 1);
 
   const activeTotalDays = Math.max(1, ramadhanDays - udzurDays);
-  const activeDaysElapsed = isPreRamadhan
-    ? 0
-    : Math.max(1, Math.min(activeTotalDays, currentDay - Math.min(udzurDays, currentDay - 1)));
-  const calendarDaysRemaining = isPreRamadhan
-    ? ramadhanDays
-    : Math.max(1, ramadhanDays - currentDay + 1);
-  const effectiveRemainingForMath = isPreRamadhan
-    ? activeTotalDays
-    : Math.max(1, Math.min(activeTotalDays, calendarDaysRemaining));
+  let activeDaysElapsed = 0;
+  let effectiveRemainingForMath = activeTotalDays;
+
+  if (hasDateRange) {
+    const endDateKey = addDaysToDateKey(input.startDate, ramadhanDays - 1);
+    let elapsedActive = 0;
+    let remainingActive = 0;
+    for (let i = 0; i < ramadhanDays; i++) {
+      const k = addDaysToDateKey(input.startDate, i);
+      if (isDateInUdzurRange(k, input.udzurStartDate, input.udzurEndDate)) continue;
+      if (!isPreRamadhan && k <= todayKey) elapsedActive++;
+      if (isPreRamadhan || k >= todayKey) remainingActive++;
+    }
+    if (todayKey > endDateKey) {
+      remainingActive = 1;
+    }
+    activeDaysElapsed = isPreRamadhan ? 0 : Math.min(activeTotalDays, elapsedActive);
+    effectiveRemainingForMath = Math.max(1, remainingActive);
+  } else {
+    activeDaysElapsed = isPreRamadhan
+      ? 0
+      : Math.max(1, Math.min(activeTotalDays, currentDay - Math.min(udzurDays, currentDay - 1)));
+    const calendarDaysRemaining = isPreRamadhan
+      ? ramadhanDays
+      : Math.max(1, ramadhanDays - currentDay + 1);
+    effectiveRemainingForMath = isPreRamadhan
+      ? activeTotalDays
+      : Math.max(1, Math.min(activeTotalDays, calendarDaysRemaining));
+  }
   const activeDaysRemaining = effectiveRemainingForMath;
 
   const dailyTargetBase = Math.ceil(totalTargetPages / activeTotalDays);
@@ -292,7 +460,7 @@ export function calculatePacing(input: PacingInput): PacingResult {
   if (currentPage >= TOTAL_MUSHAF_PAGES) {
     status = 'completed';
     statusLabel = lang === 'en' ? 'Completed' : 'Khatam';
-  } else if (input.isUdzur) {
+  } else if (effectiveUdzurToday) {
     status = 'udzur';
     statusLabel = lang === 'en' ? 'Rest Period' : 'Tempoh Rehat';
   } else if (isPreRamadhan) {
@@ -397,8 +565,10 @@ export function generateWhatsAppSummary(
       targetKhatam: m.target_khatam,
       startDate: room.start_date,
       ramadhanDays: room.ramadhan_days,
-      isUdzur: m.is_udzur,
+      isUdzur: isMemberUdzurToday(m, today),
       udzurDays: m.udzur_days,
+      udzurStartDate: m.udzur_start_date,
+      udzurEndDate: m.udzur_end_date,
       today,
       lang,
     });
@@ -479,6 +649,9 @@ export function calculateWeekendPlan(params: {
   startDate: string;
   ramadhanDays: number;
   strategy: PaceStrategy;
+  udzurDays?: number;
+  udzurStartDate?: string | null;
+  udzurEndDate?: string | null;
   today?: Date;
 }): WeekendPlanResult {
   const pagesRemaining = Math.max(0, Math.round(params.pagesRemaining));
@@ -490,6 +663,7 @@ export function calculateWeekendPlan(params: {
 
   const cursorStart = todayStart < start ? new Date(start.getTime()) : new Date(todayStart.getTime());
   const isWeekendToday = cursorStart.getDay() === 0 || cursorStart.getDay() === 6;
+  const hasDateRange = Boolean(params.udzurStartDate && params.udzurEndDate);
 
   let remainingWeekdays = 0;
   let remainingWeekends = 0;
@@ -497,15 +671,38 @@ export function calculateWeekendPlan(params: {
   if (cursorStart <= endDate) {
     const cur = new Date(cursorStart.getTime());
     while (cur <= endDate) {
-      const dow = cur.getDay();
-      if (dow === 0 || dow === 6) remainingWeekends++;
-      else remainingWeekdays++;
+      const k = getTodayDateKey(cur);
+      if (!hasDateRange || !isDateInUdzurRange(k, params.udzurStartDate, params.udzurEndDate)) {
+        const dow = cur.getDay();
+        if (dow === 0 || dow === 6) remainingWeekends++;
+        else remainingWeekdays++;
+      }
       cur.setDate(cur.getDate() + 1);
     }
   } else {
     // Jika sudah melepasi tarikh tamat, anggar 1 hari aktif untuk baki
     if (isWeekendToday) remainingWeekends = 1;
     else remainingWeekdays = 1;
+  }
+
+  // Fallback jika semua baki hari bertindih dengan tempoh rehat
+  if (remainingWeekdays + remainingWeekends === 0) {
+    if (isWeekendToday) remainingWeekends = 1;
+    else remainingWeekdays = 1;
+  }
+
+  // Jika pengguna guna bilangan hari udzur tanpa julat tarikh
+  if (!hasDateRange && (params.udzurDays ?? 0) > 0) {
+    const maxActive = Math.max(1, ramadhanDays - Math.min(ramadhanDays - 1, params.udzurDays ?? 0));
+    const rawTotal = remainingWeekdays + remainingWeekends;
+    if (rawTotal > maxActive) {
+      const ratio = maxActive / rawTotal;
+      remainingWeekends = Math.round(remainingWeekends * ratio);
+      remainingWeekdays = Math.max(0, maxActive - remainingWeekends);
+      if (remainingWeekdays + remainingWeekends === 0) {
+        remainingWeekdays = 1;
+      }
+    }
   }
 
   const totalDays = Math.max(1, remainingWeekdays + remainingWeekends);
@@ -578,6 +775,8 @@ export function buildIstiqamahGrid(params: {
   loggedDates: string[];
   solatChecklist: SolatChecklistMap;
   isUdzurToday: boolean;
+  udzurStartDate?: string | null;
+  udzurEndDate?: string | null;
   today?: Date;
 }): IstiqamahGridResult {
   const todayRaw = params.today ?? new Date();
@@ -599,11 +798,14 @@ export function buildIstiqamahGrid(params: {
   for (let i = 0; i < totalDays; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = getTodayDateKey(d);
+    const inUdzur = isDateInUdzurRange(key, params.udzurStartDate, params.udzurEndDate);
     let state: IstiqamahDayState;
 
     if (activeDateSet.has(key)) {
       state = 'done';
       completedDays++;
+    } else if (inUdzur) {
+      state = 'udzur';
     } else if (key === todayKey) {
       state = params.isUdzurToday ? 'udzur' : 'today';
     } else if (d < todayStart) {
@@ -615,15 +817,34 @@ export function buildIstiqamahGrid(params: {
     days.push({ day: i + 1, dateKey: key, state });
   }
 
-  // Kira streak berturut-turut sehingga hari ini (atau semalam jika hari ini belum log)
+  // Kira streak berturut-turut sehingga hari ini — hari Udzur tidak memutuskan streak
   let currentStreak = 0;
+  let bridgedRestDays = 0;
   const cursor = new Date(todayStart.getTime());
   if (!activeDateSet.has(getTodayDateKey(cursor))) {
-    cursor.setDate(cursor.getDate() - 1);
+    const todayInRest =
+      params.isUdzurToday ||
+      isDateInUdzurRange(getTodayDateKey(cursor), params.udzurStartDate, params.udzurEndDate);
+    if (!todayInRest) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
   }
-  while (activeDateSet.has(getTodayDateKey(cursor))) {
-    currentStreak++;
-    cursor.setDate(cursor.getDate() - 1);
+
+  for (let step = 0; step < 90; step++) {
+    const k = getTodayDateKey(cursor);
+    if (activeDateSet.has(k)) {
+      currentStreak++;
+      bridgedRestDays = 0;
+      cursor.setDate(cursor.getDate() - 1);
+    } else if (
+      bridgedRestDays < MAX_UDZUR_DAYS &&
+      isDateInUdzurRange(k, params.udzurStartDate, params.udzurEndDate)
+    ) {
+      bridgedRestDays++;
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
   }
 
   return { days, currentStreak, completedDays };

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { CheckCircle2, Clock, RotateCcw, Sparkles, X } from 'lucide-react';
-import { JUZUK_LIST } from '../data/quranData';
+import { BookOpen, CheckCircle2, Clock, RotateCcw, Sparkles, X } from 'lucide-react';
+import { JUZUK_LIST, getQuranComPageUrl } from '../data/quranData';
 import { TRANSLATIONS, type Lang } from '../i18n/translations';
+import { handleExternalLinkClick } from '../lib/externalLink';
 import type { MemberInfo, RoomInfo, TadarusAction, TadarusJuzuk } from '../types';
 import { RubElHizbIcon } from './IslamicIcons';
 import ModalPortal from './ModalPortal';
@@ -255,6 +256,22 @@ export default function TadarusTab({
             </div>
 
             <div className="space-y-2.5">
+              {selectedMeta && (() => {
+                const mushafUrl = getQuranComPageUrl(selectedMeta.startPage);
+                return (
+                  <a
+                    href={mushafUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => handleExternalLinkClick(e, mushafUrl)}
+                    className="w-full min-h-[48px] rounded-xl border border-[var(--gold-border)] bg-[var(--gold-soft)] text-[var(--text-primary)] font-semibold text-[14px] flex items-center justify-center gap-2 hover:opacity-95 transition"
+                  >
+                    <BookOpen className="w-4 h-4 text-[var(--gold)]" />
+                    {tt.openMushafBtn(selectedMeta.startPage)}
+                  </a>
+                );
+              })()}
+
               {selected.status === 'available' && (
                 <button
                   type="button"
