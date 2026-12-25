@@ -27,6 +27,22 @@ assert.equal(q.getJuzukFromPage(581), 29);
 assert.equal(q.getJuzukFromPage(582), 30);
 assert.equal(q.getJuzukFromPage(604), 30);
 
+// Exact Mushaf Madinah 604-page Juzuk boundary checks (shared pages)
+const juz3 = q.JUZUK_LIST.find((j) => j.number === 3);
+const juz7 = q.JUZUK_LIST.find((j) => j.number === 7);
+const juz11 = q.JUZUK_LIST.find((j) => j.number === 11);
+const juz25 = q.JUZUK_LIST.find((j) => j.number === 25);
+assert.equal(juz3.startPage, 42);
+assert.equal(juz3.endPage, 62);
+assert.equal(juz7.startPage, 121);
+assert.equal(juz7.endPage, 141);
+assert.equal(q.getJuzukFromPage(121), 7);
+assert.equal(juz11.startPage, 201);
+assert.equal(juz11.endPage, 221);
+assert.equal(q.getJuzukFromPage(201), 11);
+assert.equal(juz25.startPage, 482);
+assert.equal(juz25.endPage, 502);
+
 // 2. Surah lookups & Quran.com page URL
 assert.equal(q.getSurahFromPage(1).name, 'Al-Fatihah');
 assert.equal(q.getSurahFromPage(50).name, 'Ali Imran');
@@ -108,6 +124,17 @@ const done = q.calculatePacing({
 assert.equal(done.status, 'completed');
 assert.equal(done.percentComplete, 100);
 
+const doneMulti = q.calculatePacing({
+  currentPage: 604,
+  targetKhatam: 2,
+  startDate: '2027-02-01',
+  ramadhanDays: 30,
+  isUdzur: false,
+  udzurDays: 0,
+  today: new Date(2027, 1, 25),
+});
+assert.equal(doneMulti.status, 'completed');
+
 // 4. Weekend Catch-Up Planner
 const evenPlan = q.calculateWeekendPlan({
   pagesRemaining: 400,
@@ -178,6 +205,17 @@ assert.match(ics, /DTSTART:20270208T061500/);
 assert.match(ics, /DTSTART:20270208T220000/);
 assert.match(ics, /END:VCALENDAR/);
 
+const lateIcs = q.generateRamadhanCalendarIcs({
+  roomName: 'Kumpulan Khatam Keluarga',
+  startDate: '2027-02-08',
+  ramadhanDays: 30,
+  morningTime: '06:15',
+  nightTime: '23:50',
+  lang: 'ms',
+});
+assert.match(lateIcs, /DTSTART:20270208T235000/);
+assert.match(lateIcs, /DTEND:20270209T001000/);
+
 // 9. Relative times & WhatsApp summary (ms & en)
 assert.equal(q.formatRelativeTime(new Date(Date.now() - 120_000).toISOString(), 'ms'), '2 minit lepas');
 assert.equal(q.formatRelativeTime(new Date(Date.now() - 120_000).toISOString(), 'en'), '2m ago');
@@ -226,6 +264,14 @@ assert.match(summaryMs, /Pusingan 2/);
 const summaryEn = q.generateWhatsAppSummary(summaryRoom, summaryMembers, summaryTadarus, new Date(2027, 1, 10), 'en');
 assert.match(summaryEn, /Individual Khatam Progress/);
 assert.match(summaryEn, /Round 2/);
+
+const zeroMembers = [{ ...summaryMembers[0], current_page: 0 }];
+const zeroSummaryMs = q.generateWhatsAppSummary(summaryRoom, zeroMembers, summaryTadarus, new Date(2027, 1, 10), 'ms');
+assert.ok(!zeroSummaryMs.includes('Juzuk 0'), 'Should never display Juzuk 0');
+assert.match(zeroSummaryMs, /Belum bermula/);
+const zeroSummaryEn = q.generateWhatsAppSummary(summaryRoom, zeroMembers, summaryTadarus, new Date(2027, 1, 10), 'en');
+assert.ok(!zeroSummaryEn.includes('Juzuk 0'), 'Should never display Juzuk 0');
+assert.match(zeroSummaryEn, /Not started/);
 
 // 10. Google Meet-style Room Code Helpers
 assert.equal(q.normalizeRoomCode('kht-482'), 'KHT482');

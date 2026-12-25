@@ -358,12 +358,12 @@ export default function BottomNav({
           className="absolute inset-0 rounded-full liquid-glass-surface pointer-events-none"
         />
 
-        {/* Layer 2: Sliding Liquid Glass Lens / Magnified Droplet */}
+        {/* Layer 2: Sliding Liquid Glass Lens / Magnified Droplet (stays behind icons) */}
         <div
           ref={lensRef}
           aria-hidden="true"
-          className={`absolute top-[5px] bottom-[5px] left-[5px] rounded-full pointer-events-none will-change-transform liquid-glass-lens ${
-            engaged ? 'liquid-glass-lens--active z-[20]' : 'z-[5]'
+          className={`absolute top-[5px] bottom-[5px] left-[5px] rounded-full pointer-events-none will-change-transform z-[5] liquid-glass-lens ${
+            engaged ? 'liquid-glass-lens--active' : ''
           }`}
           style={{
             width: 'calc((100% - 10px) / 4)',
@@ -371,8 +371,8 @@ export default function BottomNav({
           }}
         />
 
-        {/* Layer 3: Interactive Icons & Labels */}
-        <div ref={trackRef} role="tablist" className="relative z-10 grid grid-cols-4 h-full">
+        {/* Layer 3: Interactive Icons & Labels (always razor-sharp above lens) */}
+        <div ref={trackRef} role="tablist" className="relative z-20 grid grid-cols-4 h-full">
           {items.map((item, idx) => {
             const active = idx === visualIndex;
             const isSelected = idx === activeIndex;
@@ -389,7 +389,9 @@ export default function BottomNav({
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 h-full rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors duration-150 ${
                   active
-                    ? 'text-[var(--accent)]'
+                    ? engaged
+                      ? 'text-[var(--nav-active-engaged)]'
+                      : 'text-[var(--nav-active)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -415,11 +417,11 @@ export default function BottomNav({
           })}
         </div>
 
-        {/* Layer 4: Glossy Specular Arc Overlay (Active while holding/dragging) */}
+        {/* Layer 4: Thin Perimeter Specular Rim (no blur over icons) */}
         <div
           ref={sheenRef}
           aria-hidden="true"
-          className={`absolute top-[5px] bottom-[5px] left-[5px] rounded-full pointer-events-none will-change-transform liquid-glass-sheen z-[25] transition-opacity duration-150 ${
+          className={`absolute top-[5px] bottom-[5px] left-[5px] rounded-full pointer-events-none will-change-transform liquid-glass-sheen z-30 transition-opacity duration-150 ${
             engaged ? 'opacity-100' : 'opacity-0'
           }`}
           style={{

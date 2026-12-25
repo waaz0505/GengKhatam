@@ -27,15 +27,15 @@ export interface SurahInfo {
 export const JUZUK_LIST: JuzukInfo[] = [
   { number: 1, startPage: 1, endPage: 21, surahRange: 'Al-Fatihah – Al-Baqarah' },
   { number: 2, startPage: 22, endPage: 41, surahRange: 'Al-Baqarah' },
-  { number: 3, startPage: 42, endPage: 61, surahRange: 'Al-Baqarah – Ali Imran' },
+  { number: 3, startPage: 42, endPage: 62, surahRange: 'Al-Baqarah – Ali Imran' },
   { number: 4, startPage: 62, endPage: 81, surahRange: 'Ali Imran – An-Nisa' },
   { number: 5, startPage: 82, endPage: 101, surahRange: 'An-Nisa' },
   { number: 6, startPage: 102, endPage: 121, surahRange: 'An-Nisa – Al-Maidah' },
-  { number: 7, startPage: 122, endPage: 141, surahRange: "Al-Maidah – Al-An'am" },
+  { number: 7, startPage: 121, endPage: 141, surahRange: "Al-Maidah – Al-An'am" },
   { number: 8, startPage: 142, endPage: 161, surahRange: "Al-An'am – Al-A'raf" },
   { number: 9, startPage: 162, endPage: 181, surahRange: "Al-A'raf – Al-Anfal" },
   { number: 10, startPage: 182, endPage: 201, surahRange: 'Al-Anfal – At-Taubah' },
-  { number: 11, startPage: 202, endPage: 221, surahRange: 'At-Taubah – Hud' },
+  { number: 11, startPage: 201, endPage: 221, surahRange: 'At-Taubah – Hud' },
   { number: 12, startPage: 222, endPage: 241, surahRange: 'Hud – Yusuf' },
   { number: 13, startPage: 242, endPage: 261, surahRange: 'Yusuf – Ibrahim' },
   { number: 14, startPage: 262, endPage: 281, surahRange: 'Al-Hijr – An-Nahl' },
@@ -49,7 +49,7 @@ export const JUZUK_LIST: JuzukInfo[] = [
   { number: 22, startPage: 422, endPage: 441, surahRange: 'Al-Ahzab – Yasin' },
   { number: 23, startPage: 442, endPage: 461, surahRange: 'Yasin – Az-Zumar' },
   { number: 24, startPage: 462, endPage: 481, surahRange: 'Az-Zumar – Fussilat' },
-  { number: 25, startPage: 482, endPage: 501, surahRange: 'Fussilat – Al-Jathiyah' },
+  { number: 25, startPage: 482, endPage: 502, surahRange: 'Fussilat – Al-Jathiyah' },
   { number: 26, startPage: 502, endPage: 521, surahRange: 'Al-Ahqaf – Adz-Dzariyat' },
   { number: 27, startPage: 522, endPage: 541, surahRange: 'Adz-Dzariyat – Al-Hadid' },
   { number: 28, startPage: 542, endPage: 561, surahRange: 'Al-Mujadilah – At-Tahrim' },
@@ -267,13 +267,13 @@ export function calculatePacing(input: PacingInput): PacingResult {
   const activeDaysElapsed = isPreRamadhan
     ? 0
     : Math.max(1, Math.min(activeTotalDays, currentDay - Math.min(udzurDays, currentDay - 1)));
-  const activeDaysRemaining = isPreRamadhan
-    ? activeTotalDays
-    : Math.max(1, ramadhanDays - currentDay + 1 - (input.isUdzur ? 0 : 0));
-
+  const calendarDaysRemaining = isPreRamadhan
+    ? ramadhanDays
+    : Math.max(1, ramadhanDays - currentDay + 1);
   const effectiveRemainingForMath = isPreRamadhan
     ? activeTotalDays
-    : Math.max(1, Math.min(activeTotalDays, ramadhanDays - currentDay + 1));
+    : Math.max(1, Math.min(activeTotalDays, calendarDaysRemaining));
+  const activeDaysRemaining = effectiveRemainingForMath;
 
   const dailyTargetBase = Math.ceil(totalTargetPages / activeTotalDays);
   const expectedPageToday = isPreRamadhan
@@ -288,7 +288,7 @@ export function calculatePacing(input: PacingInput): PacingResult {
   let status: PacingStatus;
   let statusLabel: string;
 
-  if (currentPage >= TOTAL_MUSHAF_PAGES && (targetKhatam === 1 || pagesRemaining === 0)) {
+  if (currentPage >= TOTAL_MUSHAF_PAGES) {
     status = 'completed';
     statusLabel = lang === 'en' ? 'Completed' : 'Khatam';
   } else if (input.isUdzur) {
@@ -401,11 +401,18 @@ export function generateWhatsAppSummary(
       today,
       lang,
     });
-    const juzuk = getJuzukFromPage(m.current_page);
-    const pageWord = lang === 'en' ? 'page' : 'muka surat';
-    lines.push(
-      `• ${m.display_name}: Juzuk ${juzuk} (${pageWord} ${m.current_page}/${TOTAL_MUSHAF_PAGES}, ${pacing.percentComplete}%) — ${pacing.statusLabel}`
-    );
+    if (m.current_page === 0) {
+      const notStartedText = lang === 'en' ? 'Not started' : 'Belum bermula';
+      lines.push(
+        `• ${m.display_name}: ${notStartedText} (0/${TOTAL_MUSHAF_PAGES}, 0%) — ${pacing.statusLabel}`
+      );
+    } else {
+      const juzuk = getJuzukFromPage(m.current_page);
+      const pageWord = lang === 'en' ? 'page' : 'muka surat';
+      lines.push(
+        `• ${m.display_name}: Juzuk ${juzuk} (${pageWord} ${m.current_page}/${TOTAL_MUSHAF_PAGES}, ${pacing.percentComplete}%) — ${pacing.statusLabel}`
+      );
+    }
   }
 
   lines.push('');
@@ -659,10 +666,16 @@ function formatIcsDateTimeLocal(dateStr: string, timeHHMM: string): string {
   return `${y}${m}${d}T${hh || '06'}${mm || '00'}00`;
 }
 
-function addMinutesToHHMM(timeHHMM: string, minsToAdd: number): string {
+function formatIcsEndDateTimeLocal(dateStr: string, timeHHMM: string, minsToAdd: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
   const [hh, mm] = timeHHMM.split(':').map(Number);
-  const total = ((hh || 0) * 60 + (mm || 0) + minsToAdd) % (24 * 60);
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  const dt = new Date(y, (m || 1) - 1, d || 1, hh || 0, (mm || 0) + minsToAdd, 0);
+  const fy = String(dt.getFullYear()).padStart(4, '0');
+  const fm = String(dt.getMonth() + 1).padStart(2, '0');
+  const fd = String(dt.getDate()).padStart(2, '0');
+  const fhh = String(dt.getHours()).padStart(2, '0');
+  const fmm = String(dt.getMinutes()).padStart(2, '0');
+  return `${fy}${fm}${fd}T${fhh}${fmm}00`;
 }
 
 export function generateRamadhanCalendarIcs(params: {
@@ -700,7 +713,7 @@ export function generateRamadhanCalendarIcs(params: {
     `UID:${uid}@gengkhatam`,
     `DTSTAMP:${nowStamp}`,
     `DTSTART:${formatIcsDateTimeLocal(params.startDate, time)}`,
-    `DTEND:${formatIcsDateTimeLocal(params.startDate, addMinutesToHHMM(time, 20))}`,
+    `DTEND:${formatIcsEndDateTimeLocal(params.startDate, time, 20)}`,
     `RRULE:FREQ=DAILY;COUNT=${count}`,
     `SUMMARY:${summary}`,
     `DESCRIPTION:${description}`,

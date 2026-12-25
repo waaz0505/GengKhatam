@@ -684,10 +684,12 @@ export default function KhatamTab({
                 </button>
               </div>
               <p className="text-[13px] text-[var(--text-muted)]">
-                {tk.pickerPreview(
-                  getJuzukFromPage(Number(pickerPage)),
-                  getSurahFromPage(Number(pickerPage)).name
-                )}
+                {clampPage(Number(pickerPage)) === 0
+                  ? tk.notStarted
+                  : tk.pickerPreview(
+                      getJuzukFromPage(Number(pickerPage)),
+                      getSurahFromPage(Number(pickerPage)).name
+                    )}
               </p>
             </form>
 
